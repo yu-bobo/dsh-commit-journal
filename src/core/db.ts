@@ -155,6 +155,10 @@ export const db = {
     return load().commits.find((c) => c.accountId === accountId && c.sha === sha)
   },
 
+  getCommitById(accountId: string, id: string): StoredCommit | undefined {
+    return load().commits.find((c) => c.accountId === accountId && c.id === id)
+  },
+
   // 缺增删行汇总的提交（按 committedAt 新→旧），用于同步后补拉
   listCommitsMissingStats(accountId: string, limit = 80): StoredCommit[] {
     return load()

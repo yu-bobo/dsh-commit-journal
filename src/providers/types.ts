@@ -1,3 +1,4 @@
+import type { CommitDiff } from '../core/diffParse.js'
 import type { Account, RepoRef, VcsProviderId } from '../core/types.js'
 
 export interface RemoteCommit {
@@ -50,4 +51,6 @@ export interface VcsProvider {
     repoId: string,
     opts: ListCommitsOptions
   ): Promise<ListCommitsResult>
+  // 点开提交时现拉，不入库
+  getCommitDiff(account: Account, token: string, repoId: string, sha: string): Promise<CommitDiff>
 }

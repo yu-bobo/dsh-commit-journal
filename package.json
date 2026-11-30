@@ -70,6 +70,7 @@
     "prepare": "npm run build",
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --test test/diffParse.test.ts test/gitShowArgs.test.ts",
     "dev": "tsdown --watch"
   },
   "dependencies": {

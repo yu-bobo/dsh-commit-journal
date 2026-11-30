@@ -3,6 +3,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { basename, delimiter, join, relative, resolve, sep } from 'path'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { parseGitDiff } from '../../core/diffParse.js'
+import { gitShowDiffArgs } from './showArgs.js'
 import type { Account, RepoRef } from '../../core/types.js'
 import type {
   BranchInfo,
@@ -351,6 +353,12 @@ export const localGitProvider: VcsProvider = {
       capped,
       pages: Math.ceil(commits.length / 100) || (commits.length ? 1 : 0)
     }
+  },
+
+  async getCommitDiff(account, _token, repoId, sha) {
+    const cwd = resolveWorkTree(account, repoId)
+    const raw = await git(cwd, gitShowDiffArgs(sha))
+    return parseGitDiff(raw)
   }
 }
 

@@ -379,6 +379,37 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       return
     }
 
+    // 点开提交时现拉 diff，不写入本地库
+    if (method === 'GET' && url.pathname === '/api/commits/diff') {
+      const accountId = url.searchParams.get('accountId') || getActiveAccountId() || ''
+      const id = url.searchParams.get('id') || ''
+      if (!accountId || !id) return sendJson(res, 400, { error: 'accountId/id required' })
+      const account = getAccount(accountId)
+      if (!account) return sendJson(res, 404, { error: '账号不存在' })
+      const commit = db.getCommitById(accountId, id)
+      if (!commit) return sendJson(res, 404, { error: '提交不存在' })
+      const token = account.mode === 'local' ? '' : getAccountToken(accountId)
+      const diff = await getProvider(account).getCommitDiff(account, token, commit.repoId, commit.sha)
+      sendJson(res, 200, {
+        commit: {
+          id: commit.id,
+          sha: commit.sha,
+          shortId: commit.shortId,
+          title: commit.title,
+          repoName: shortRepoPath(commit.repoName, account.organizationId),
+          authorName: commit.authorName,
+          committedAt: commit.committedAt,
+          webUrl: commit.webUrl,
+          additions: commit.additions,
+          deletions: commit.deletions,
+          filesChanged: commit.filesChanged
+        },
+        truncated: Boolean(diff.truncated),
+        files: diff.files
+      })
+      return
+    }
+
     if (method === 'POST' && url.pathname === '/api/commits/clear') {
       const body = await readJson(req)
       const accountId = String(body.accountId || '')

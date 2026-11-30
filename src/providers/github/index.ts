@@ -1,3 +1,10 @@
+import {
+  fileFromUnifiedPatch,
+  finishDiff,
+  MAX_DIFF_FILES,
+  type DiffFile,
+  type DiffFileStatus
+} from '../../core/diffParse.js'
 import type { Account, RepoRef } from '../../core/types.js'
 import { vcsFetch } from '../fetch.js'
 import { truncateErr, withRateLimitRetry } from '../rateLimit.js'
@@ -385,5 +392,55 @@ export const githubProvider: VcsProvider = {
     }
 
     return { commits: all, capped, pages }
+  },
+
+  async getCommitDiff(account, token, repoId, sha) {
+    const { data } = await withRateLimitRetry(() =>
+      request<any>(account, token, `/repos/${repoId}/commits/${encodeURIComponent(sha)}`)
+    )
+    const rows = Array.isArray(data?.files) ? data.files : []
+    const files: DiffFile[] = []
+    for (const item of rows) {
+      if (files.length >= MAX_DIFF_FILES) break
+      const mapped = mapGithubDiffFile(item)
+      if (mapped) files.push(mapped)
+    }
+    return finishDiff(files, rows.length >= 300)
   }
+}
+
+function mapGithubDiffFile(item: any): DiffFile | null {
+  const path = String(item?.filename || '')
+  if (!path) return null
+  const statusRaw = String(item?.status || 'modified')
+  const previous = item?.previous_filename ? String(item.previous_filename) : ''
+  let status: DiffFileStatus = 'modified'
+  if (statusRaw === 'added') status = 'added'
+  else if (statusRaw === 'removed') status = 'deleted'
+  else if (statusRaw === 'renamed' || statusRaw === 'copied' || (previous && previous !== path)) {
+    status = 'renamed'
+  }
+  const patch = item?.patch == null ? '' : String(item.patch)
+  const additions =
+    item?.additions != null && Number.isFinite(Number(item.additions))
+      ? Number(item.additions)
+      : undefined
+  const deletions =
+    item?.deletions != null && Number.isFinite(Number(item.deletions))
+      ? Number(item.deletions)
+      : undefined
+  const missingPatch = item?.patch == null || patch === ''
+  const noLineStats = (additions ?? 0) === 0 && (deletions ?? 0) === 0
+  const renameOnly = status === 'renamed' && missingPatch && noLineStats
+  const binary = Boolean(item?.binary) || (missingPatch && noLineStats && !renameOnly)
+  return fileFromUnifiedPatch({
+    path,
+    oldPath: status === 'renamed' ? previous || undefined : undefined,
+    status,
+    patch,
+    binary,
+    tooLarge: missingPatch && !binary && !renameOnly,
+    additions,
+    deletions
+  })
 }

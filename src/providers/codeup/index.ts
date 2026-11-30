@@ -1,3 +1,9 @@
+import {
+  fileFromProviderDiff,
+  finishDiff,
+  MAX_DIFF_FILES,
+  type DiffFile
+} from '../../core/diffParse.js'
 import type { Account, RepoRef } from '../../core/types.js'
 import { truncateErr, withRateLimitRetry } from '../rateLimit.js'
 import type {
@@ -399,5 +405,54 @@ export const codeupProvider: VcsProvider = {
     }
 
     return { commits: all, capped, pages }
+  },
+
+  // 点开提交时现拉。中心版没有 /commits/{sha}/diff，用 GetCompare（第一父提交 → 本次）
+  async getCommitDiff(account, token, repoId, sha) {
+    const { data: detail } = await withRateLimitRetry(() =>
+      request<any>(account, token, `/repositories/${repoId}/commits/${encodeURIComponent(sha)}`)
+    )
+    const commit = unwrapCommit(detail)
+    const parents = (Array.isArray(commit?.parentIds) ? commit.parentIds : [])
+      .map((id: unknown) => String(id || ''))
+      .filter(Boolean)
+    // 根提交没有父提交，用 git 空树当比较起点，才能把整次新增显示出来
+    const from = parents[0] || '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    let data: any
+    try {
+      const res = await withRateLimitRetry(() =>
+        request<any>(account, token, `/repositories/${repoId}/compares`, {
+          from,
+          to: sha,
+          straight: 'true'
+        })
+      )
+      data = res.data
+    } catch (e: any) {
+      const msg = String(e?.message || e)
+      if (/403|Forbidden|no permission/i.test(msg)) {
+        throw new Error(
+          '当前令牌没有「代码比较」权限，无法拉取变更。请到云效「个人设置 → 个人访问令牌」编辑该令牌，在代码管理中把「代码比较」设为只读后重试。'
+        )
+      }
+      if (!parents.length) throw new Error('这次提交没有父提交，云效接口无法比较变更')
+      throw e
+    }
+    const rows = diffRows(data)
+    const files: DiffFile[] = []
+    for (const item of rows) {
+      if (files.length >= MAX_DIFF_FILES) break
+      const mapped = fileFromProviderDiff(item)
+      if (mapped) files.push(mapped)
+    }
+    return finishDiff(files, rows.length > MAX_DIFF_FILES)
   }
+}
+
+function diffRows(data: any): any[] {
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.diffs)) return data.diffs
+  if (Array.isArray(data?.result)) return data.result
+  if (Array.isArray(data?.result?.diffs)) return data.result.diffs
+  return asRows(data)
 }

@@ -1,3 +1,9 @@
+import {
+  fileFromProviderDiff,
+  finishDiff,
+  MAX_DIFF_FILES,
+  type DiffFile
+} from '../../core/diffParse.js'
 import type { Account, RepoRef } from '../../core/types.js'
 import { vcsFetch } from '../fetch.js'
 import type {
@@ -238,5 +244,38 @@ export const gitlabProvider: VcsProvider = {
     }
 
     return { commits: all, capped, pages }
+  },
+
+  async getCommitDiff(account, token, repoId, sha) {
+    const files: DiffFile[] = []
+    let page = 1
+    let more = false
+    for (let guard = 0; guard < 20; guard++) {
+      const { data, headers } = await request<any[]>(
+        account,
+        token,
+        `/projects/${encodeURIComponent(repoId)}/repository/commits/${encodeURIComponent(sha)}/diff`,
+        { page, per_page: 100 }
+      )
+      const rows = Array.isArray(data) ? data : []
+      if (!rows.length) break
+      for (const item of rows) {
+        if (files.length >= MAX_DIFF_FILES) {
+          more = true
+          break
+        }
+        const mapped = fileFromProviderDiff(item)
+        if (mapped) files.push(mapped)
+      }
+      const next = headers.get('x-next-page')
+      if (more || !next) {
+        if (next && files.length >= MAX_DIFF_FILES) more = true
+        break
+      }
+      const nextPage = Number(next)
+      if (!Number.isFinite(nextPage) || nextPage <= page) break
+      page = nextPage
+    }
+    return finishDiff(files, more)
   }
 }
