@@ -230,6 +230,7 @@ window.__ModuleLoader__.load({
         diffNoHunks: 'No line changes to show.',
         diffTruncated: 'File list truncated at the host limit.',
         diffFilter: 'Filter files',
+        diffFilterClear: 'Clear filter',
         diffNoFile: 'No matching files.',
         diffFiles: 'Files',
         descActivity: 'Contribution heatmap for the selected range.',
@@ -425,6 +426,7 @@ window.__ModuleLoader__.load({
         diffNoHunks: '没有可展示的行级变更。',
         diffTruncated: '文件过多，列表已按平台上限截断。',
         diffFilter: '筛选文件',
+        diffFilterClear: '清空筛选',
         diffNoFile: '没有匹配的文件。',
         diffFiles: '文件',
         descActivity: '近一年 / 指定年份的提交活跃度。',
@@ -1849,6 +1851,12 @@ window.__ModuleLoader__.load({
         min-width: 24px !important;
         padding: 0 6px !important;
       }
+      .dsh-cj-diffview-bar .dsh-cj-btn-icon.dsh-cj-btn-sized,
+      .dsh-cj-diffview-bar .dsh-cj-btn.dsh-cj-btn-icon {
+        width: 24px !important;
+        min-width: 24px !important;
+        padding: 0 !important;
+      }
       .dsh-cj-drawer-body .dsh-cj-btn-sized svg,
       .dsh-cj-drawer-body .dsh-cj-btn svg,
       .dsh-cj-diffview-bar .dsh-cj-btn-sized svg,
@@ -1890,6 +1898,8 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-label-secondary);
         font-size: 12px;
       }
+      .dsh-cj-diffview-title .dsh-cj-add { color: var(--dsh-cj-add); }
+      .dsh-cj-diffview-title .dsh-cj-del { color: var(--dsh-cj-del); }
       .dsh-cj-diff-note {
         margin: 0;
         flex-shrink: 0;
@@ -1904,7 +1914,7 @@ window.__ModuleLoader__.load({
         gap: 12px;
       }
       .dsh-cj-difffiles {
-        width: 260px;
+        width: 320px;
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
@@ -1914,34 +1924,80 @@ window.__ModuleLoader__.load({
         background: var(--dsw-alias-bg-layer-1);
         overflow: hidden;
       }
-      .dsh-cj-difffiles .dsh-cj-input {
+      .dsh-cj-difffilter {
+        position: relative;
         margin: 8px;
-        width: calc(100% - 16px);
+      }
+      .dsh-cj-difffilter .dsh-cj-input {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding-right: 28px;
+      }
+      .dsh-cj-difffilter-clear {
+        position: absolute;
+        top: 50%;
+        right: 6px;
+        transform: translateY(-50%);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--dsw-alias-label-secondary);
+        cursor: pointer;
+      }
+      .dsh-cj-difffilter-clear:hover {
+        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--dsw-alias-label-primary, #111) 8%, transparent);
+      }
+      .dsh-cj-difffilter-clear svg {
+        width: 14px;
+        height: 14px;
       }
       .dsh-cj-difffiles-list { flex: 1; min-height: 0; overflow: auto; }
+      .dsh-cj-diffdir,
       .dsh-cj-difffile {
         appearance: none;
         width: 100%;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 7px 10px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        padding-right: 10px;
         border: 0;
-        border-bottom: 1px solid var(--dsh-cj-border);
         background: transparent;
         color: inherit;
         font: inherit;
+        font-size: 13px;
+        line-height: 20px;
         text-align: left;
         cursor: pointer;
+      }
+      .dsh-cj-diffdir { color: var(--dsw-alias-label-secondary); }
+      .dsh-cj-diffdir-mark {
+        width: 16px;
+        flex-shrink: 0;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .dsh-cj-diffdir:hover,
+      .dsh-cj-difffile:hover {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary, #111) 6%, transparent);
       }
       .dsh-cj-difffile[data-active="1"] {
         background: color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 12%, transparent);
       }
       .dsh-cj-diffstatus {
-        width: 14px;
+        width: 16px;
         flex-shrink: 0;
         font-weight: 700;
-        font-size: 12px;
+        font-size: 13px;
       }
       .dsh-cj-diffstatus[data-status="added"] { color: var(--dsh-cj-add); }
       .dsh-cj-diffstatus[data-status="deleted"] { color: var(--dsh-cj-del); }
@@ -1958,7 +2014,9 @@ window.__ModuleLoader__.load({
         flex: 1;
         min-width: 0;
         min-height: 0;
-        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
         border: 1px solid var(--dsh-cj-border);
         border-radius: 10px;
         background: var(--dsw-alias-bg-layer-1);
@@ -1967,9 +2025,7 @@ window.__ModuleLoader__.load({
         line-height: 20px;
       }
       .dsh-cj-diffpane-head {
-        position: sticky;
-        top: 0;
-        z-index: 1;
+        flex-shrink: 0;
         padding: 8px 12px;
         border-bottom: 1px solid var(--dsh-cj-border);
         background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
@@ -1977,6 +2033,11 @@ window.__ModuleLoader__.load({
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      .dsh-cj-diffpane-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
       }
       .dsh-cj-diff-empty { padding: 16px; }
       .dsh-cj-hunk-gap {
@@ -2451,16 +2512,18 @@ window.__ModuleLoader__.load({
     }
 
     function Btn(props) {
-      const { primary, danger, icon, children, className, ...rest } = props
+      const { primary, danger, icon, iconEnd, children, className, ...rest } = props
+      const startIcon = iconEnd ? null : icon
+      const endIcon = iconEnd ? icon : null
       if (UiButton) {
         return h(UiButton, {
           type: 'button',
           variant: primary ? 'primary' : 'outline',
           size: 'sm',
-          icon: icon || undefined,
+          icon: startIcon || undefined,
           className: ['dsh-cj-btn-sized', danger ? 'dsh-cj-btn-danger' : '', className].filter(Boolean).join(' ') || undefined,
           ...rest
-        }, children)
+        }, children, endIcon)
       }
       return h('button', {
         type: 'button',
@@ -2468,7 +2531,7 @@ window.__ModuleLoader__.load({
         'data-primary': primary ? '1' : undefined,
         'data-danger': danger ? '1' : undefined,
         ...rest
-      }, icon || null, children)
+      }, startIcon || null, children, endIcon || null)
     }
 
     function FieldInput(props) {
@@ -4671,6 +4734,68 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // 把变更文件收成目录树。只有一个子目录且自身没有文件时，合并成 a/b 一行
+    function buildDiffFileTree(files) {
+      const root = { name: '', path: '', dirs: new Map(), files: [] }
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        const parts = String(file.path || '').split('/').filter(Boolean)
+        const name = parts.length ? parts[parts.length - 1] : String(file.path || '')
+        if (parts.length) parts.pop()
+        let node = root
+        let acc = ''
+        for (let p = 0; p < parts.length; p++) {
+          acc = acc ? acc + '/' + parts[p] : parts[p]
+          let child = node.dirs.get(parts[p])
+          if (!child) {
+            child = { name: parts[p], path: acc, dirs: new Map(), files: [] }
+            node.dirs.set(parts[p], child)
+          }
+          node = child
+        }
+        node.files.push({ file, index: i, name })
+      }
+      compactDiffDirs(root)
+      return root
+    }
+
+    function compactDiffDirs(node) {
+      const next = new Map()
+      for (const child of node.dirs.values()) {
+        let cur = child
+        while (cur.dirs.size === 1 && cur.files.length === 0) {
+          const only = cur.dirs.values().next().value
+          cur = {
+            name: cur.name + '/' + only.name,
+            path: only.path,
+            dirs: only.dirs,
+            files: only.files
+          }
+        }
+        compactDiffDirs(cur)
+        next.set(cur.path, cur)
+      }
+      node.dirs = next
+    }
+
+    function sortedDiffDirs(node) {
+      return Array.from(node.dirs.values()).sort((a, b) => a.name.localeCompare(b.name))
+    }
+
+    function sortedDiffFiles(node) {
+      return node.files.slice().sort((a, b) => a.name.localeCompare(b.name))
+    }
+
+    // 深度优先，目录和文件都按名字排，和左侧树的视觉顺序一致
+    function flattenDiffTree(node, out) {
+      const list = out || []
+      const dirs = sortedDiffDirs(node)
+      for (let i = 0; i < dirs.length; i++) flattenDiffTree(dirs[i], list)
+      const leaves = sortedDiffFiles(node)
+      for (let i = 0; i < leaves.length; i++) list.push(leaves[i])
+      return list
+    }
+
     function diffFileLabel(file) {
       if (file && file.status === 'renamed' && file.oldPath) return file.oldPath + ' → ' + file.path
       return (file && file.path) || ''
@@ -4732,6 +4857,7 @@ window.__ModuleLoader__.load({
       const [filter, setFilter] = useState('')
       const [selected, setSelected] = useState(0)
       const [hunkAt, setHunkAt] = useState(0)
+      const [collapsed, setCollapsed] = useState({})
       const paneRef = useRef(null)
       const scrollTo = useRef(null)
 
@@ -4743,6 +4869,7 @@ window.__ModuleLoader__.load({
         setFilter('')
         setSelected(0)
         setHunkAt(0)
+        setCollapsed({})
         const q = new URLSearchParams({ accountId: accountId || '', id: commitId })
         api('/api/commits/diff?' + q.toString())
           .then((payload) => { if (!cancelled) setData(payload) })
@@ -4760,6 +4887,50 @@ window.__ModuleLoader__.load({
       const shown = needle ? files.filter((file) => fileMatches(file, needle)) : files
       const index = shown.length ? Math.min(selected, shown.length - 1) : 0
       const file = shown[index] || null
+      const diffTree = buildDiffFileTree(shown)
+      const visualFiles = flattenDiffTree(diffTree)
+      const visualAt = visualFiles.findIndex((item) => item.index === index)
+      const visualPos = visualAt < 0 ? 0 : visualAt
+      // 只在跳转时展开。用户手动折叠当前目录要保留
+      function openDirsFor(path) {
+        if (!path) return
+        setCollapsed((prev) => {
+          const keys = Object.keys(prev)
+          let changed = false
+          const next = { ...prev }
+          for (let i = 0; i < keys.length; i++) {
+            const key = keys[i]
+            if (next[key] && (path === key || path.startsWith(key + '/'))) {
+              next[key] = false
+              changed = true
+            }
+          }
+          return changed ? next : prev
+        })
+      }
+
+      function applyFileFilter(next) {
+        const q = String(next || '').trim().toLowerCase()
+        const current = shown[index]
+        setFilter(next)
+        if (!current || !fileMatches(current, q)) {
+          const nextShown = q ? files.filter((item) => fileMatches(item, q)) : files
+          const first = flattenDiffTree(buildDiffFileTree(nextShown))[0]
+          const at = first ? first.index : 0
+          openDirsFor(first && first.file && first.file.path)
+          scrollTo.current = { file: at, hunk: 0 }
+          setSelected(at)
+          setHunkAt(0)
+          return
+        }
+        openDirsFor(current.path)
+        const nextShown = q ? files.filter((item) => fileMatches(item, q)) : files
+        const at = nextShown.indexOf(current)
+        if (at >= 0 && at !== selected) {
+          scrollTo.current = { file: at, hunk: hunkAt }
+          setSelected(at)
+        }
+      }
       const hunkRows = useMemo(() => {
         if (!file || !file.hunks) return []
         return file.hunks.map((hunk, hi) => splitHunkRows(hunk, hi === hunkAt))
@@ -4772,12 +4943,13 @@ window.__ModuleLoader__.load({
             .filter(Boolean)
         : []
       const hunkCount = (file && file.hunks && file.hunks.length) || 0
-      const atStart = !shown.length || (index <= 0 && hunkAt <= 0)
-      const atEnd = !shown.length || (index >= shown.length - 1 && hunkAt >= Math.max(hunkCount - 1, 0))
+      const atStart = !visualFiles.length || (visualPos <= 0 && hunkAt <= 0)
+      const atEnd = !visualFiles.length || (visualPos >= visualFiles.length - 1 && hunkAt >= Math.max(hunkCount - 1, 0))
 
-      // 按当前画面上的文件和变更块跳，不另记一份位置
+      // 按目录树上的顺序跳，不按接口返回的平铺顺序
       const stepChange = (delta) => {
-        if (!shown.length) return
+        if (!visualFiles.length) return
+        let pos = visualPos
         let fileIndex = index
         let hunkIndex = hunkAt
         const countOf = (i) => {
@@ -4787,16 +4959,19 @@ window.__ModuleLoader__.load({
         if (delta > 0) {
           const count = countOf(fileIndex)
           if (count && hunkIndex < count - 1) hunkIndex += 1
-          else if (fileIndex < shown.length - 1) {
-            fileIndex += 1
+          else if (pos < visualFiles.length - 1) {
+            pos += 1
+            fileIndex = visualFiles[pos].index
             hunkIndex = 0
           } else return
         } else if (hunkIndex > 0) hunkIndex -= 1
-        else if (fileIndex > 0) {
-          fileIndex -= 1
+        else if (pos > 0) {
+          pos -= 1
+          fileIndex = visualFiles[pos].index
           const count = countOf(fileIndex)
           hunkIndex = count ? count - 1 : 0
         } else return
+        if (fileIndex !== index) openDirsFor(shown[fileIndex] && shown[fileIndex].path)
         scrollTo.current = { file: fileIndex, hunk: hunkIndex }
         setSelected(fileIndex)
         setHunkAt(hunkIndex)
@@ -4809,16 +4984,15 @@ window.__ModuleLoader__.load({
         const root = paneRef.current
         if (!root) return
         const el = root.querySelector('[data-hunk="' + target.hunk + '"]')
-        const head = root.querySelector('.dsh-cj-diffpane-head')
-        const headH = head ? head.offsetHeight : 0
         // 先回到顶部再量位置，避免上一文件残留的 scrollTop 让第一次测量落空
         root.scrollTop = 0
         if (el) {
           const rootRect = root.getBoundingClientRect()
           const elRect = el.getBoundingClientRect()
-          root.scrollTop = Math.max(0, elRect.top - rootRect.top - headH)
+          root.scrollTop = Math.max(0, elRect.top - rootRect.top)
         }
-        const list = root.parentNode && root.parentNode.querySelector('.dsh-cj-difffiles-list')
+        const main = root.closest && root.closest('.dsh-cj-diffmain')
+        const list = main && main.querySelector('.dsh-cj-difffiles-list')
         const item = list && list.querySelector('.dsh-cj-difffile[data-active="1"]')
         if (list && item) {
           const listRect = list.getBoundingClientRect()
@@ -4827,6 +5001,57 @@ window.__ModuleLoader__.load({
           else if (itemRect.bottom > listRect.bottom) list.scrollTop += itemRect.bottom - listRect.bottom
         }
       }, [index, hunkAt, mode])
+
+      function renderDiffTree(node, depth) {
+        const rows = []
+        const dirs = sortedDiffDirs(node)
+        for (let d = 0; d < dirs.length; d++) {
+          const dir = dirs[d]
+          const open = Boolean(needle) || !collapsed[dir.path]
+          rows.push(h('button', {
+            key: 'dir:' + dir.path,
+            type: 'button',
+            className: 'dsh-cj-diffdir',
+            style: { paddingLeft: (10 + depth * 16) + 'px' },
+            'aria-expanded': open ? 'true' : 'false',
+            onClick: () => {
+              if (needle) return
+              setCollapsed((prev) => ({ ...prev, [dir.path]: !prev[dir.path] }))
+            }
+          },
+            h('span', { className: 'dsh-cj-diffdir-mark', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+            h('span', { className: 'dsh-cj-difffile-path' }, dir.name)
+          ))
+          if (open) {
+            const nested = renderDiffTree(dir, depth + 1)
+            for (let n = 0; n < nested.length; n++) rows.push(nested[n])
+          }
+        }
+        const leaves = sortedDiffFiles(node)
+        for (let f = 0; f < leaves.length; f++) {
+          const item = leaves[f]
+          rows.push(h('button', {
+            key: 'file:' + item.index + ':' + (item.file.path || ''),
+            type: 'button',
+            className: 'dsh-cj-difffile',
+            style: { paddingLeft: (34 + depth * 16) + 'px' },
+            'data-active': item.index === index ? '1' : '0',
+            title: diffFileLabel(item.file),
+            onClick: () => {
+              scrollTo.current = { file: item.index, hunk: 0 }
+              setSelected(item.index)
+              setHunkAt(0)
+            }
+          },
+            h('span', { className: 'dsh-cj-diffstatus', 'data-status': item.file.status }, diffStatusLetter(item.file.status)),
+            h('span', { className: 'dsh-cj-difffile-path' }, item.name),
+            (item.file.additions || item.file.deletions)
+              ? renderDiffStats(item.file, { compact: true, files: false })
+              : null
+          ))
+        }
+        return rows
+      }
 
       let body = null
       if (loading) body = h('p', { className: 'dsh-cj-muted' }, t('diffLoading'))
@@ -4875,9 +5100,11 @@ window.__ModuleLoader__.load({
               value: String(index),
               'aria-label': t('diffFiles'),
               style: { width: '100%' },
-              options: shown.map((item, i) => ({ value: String(i), label: diffFileLabel(item) })),
+              options: visualFiles.map((item) => ({ value: String(item.index), label: diffFileLabel(item.file) })),
               onChange: (value) => {
                 const next = Number(value)
+                const nextFile = shown[next]
+                openDirsFor(nextFile && nextFile.path)
                 scrollTo.current = { file: next, hunk: 0 }
                 setSelected(next)
                 setHunkAt(0)
@@ -4885,59 +5112,34 @@ window.__ModuleLoader__.load({
             })
           ),
           h('aside', { className: 'dsh-cj-difffiles' },
-            h(FieldInput, {
-              value: filter,
-              placeholder: t('diffFilter'),
-              'aria-label': t('diffFilter'),
-              onChange: (e) => {
-                const next = e.target.value
-                const q = next.trim().toLowerCase()
-                const current = shown[index]
-                setFilter(next)
-                if (!current || !fileMatches(current, q)) {
-                  scrollTo.current = { file: 0, hunk: 0 }
-                  setSelected(0)
-                  setHunkAt(0)
-                  return
-                }
-                const nextShown = q ? files.filter((file) => fileMatches(file, q)) : files
-                const at = nextShown.indexOf(current)
-                if (at >= 0 && at !== selected) {
-                  scrollTo.current = { file: at, hunk: hunkAt }
-                  setSelected(at)
-                }
-              }
-            }),
+            h('div', { className: 'dsh-cj-difffilter' },
+              h(FieldInput, {
+                value: filter,
+                placeholder: t('diffFilter'),
+                'aria-label': t('diffFilter'),
+                onChange: (e) => applyFileFilter(e.target.value)
+              }),
+              filter
+                ? h('button', {
+                    type: 'button',
+                    className: 'dsh-cj-difffilter-clear',
+                    title: t('diffFilterClear'),
+                    'aria-label': t('diffFilterClear'),
+                    onClick: () => applyFileFilter('')
+                  }, IconClose ? h(IconClose) : '×')
+                : null
+            ),
             h('div', { className: 'dsh-cj-difffiles-list' },
               shown.length
-                ? shown.map((item, i) =>
-                    h('button', {
-                      key: (item.oldPath || '') + '>' + item.path + ':' + i,
-                      type: 'button',
-                      className: 'dsh-cj-difffile',
-                      'data-active': i === index ? '1' : '0',
-                      title: diffFileLabel(item),
-                      onClick: () => {
-                        scrollTo.current = { file: i, hunk: 0 }
-                        setSelected(i)
-                        setHunkAt(0)
-                      }
-                    },
-                      h('span', { className: 'dsh-cj-diffstatus', 'data-status': item.status }, diffStatusLetter(item.status)),
-                      h('span', { className: 'dsh-cj-difffile-path' }, diffFileLabel(item)),
-                      (item.additions || item.deletions)
-                        ? renderDiffStats(item, { compact: true, files: false })
-                        : null
-                    )
-                  )
+                ? renderDiffTree(diffTree, 0)
                 : h('p', { className: 'dsh-cj-muted', style: { padding: '8px 10px' } }, t('diffNoFile'))
             )
           ),
-          h('div', { className: 'dsh-cj-diffpane', ref: paneRef },
+          h('div', { className: 'dsh-cj-diffpane' },
             file
               ? h('div', { className: 'dsh-cj-diffpane-head', title: diffFileLabel(file) }, diffFileLabel(file))
               : null,
-            pane
+            h('div', { className: 'dsh-cj-diffpane-body', ref: paneRef }, pane)
           )
         )
       }
@@ -4945,9 +5147,12 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dsh-cj-diffview' },
         h('div', { className: 'dsh-cj-diffview-bar' },
           h(Btn, {
+            className: 'dsh-cj-btn-icon',
             icon: IconChevronLeft ? h(IconChevronLeft) : null,
+            title: t('diffBack'),
+            'aria-label': t('diffBack'),
             onClick: onClose
-          }, t('diffBack')),
+          }, IconChevronLeft ? null : t('diffBack')),
           h('div', { className: 'dsh-cj-diffview-title' },
             h('strong', { title }, title),
             h('span', null,
@@ -4965,17 +5170,10 @@ window.__ModuleLoader__.load({
           h(Btn, {
             disabled: atEnd,
             title: t('diffNextHint'),
+            iconEnd: true,
             icon: IconChevronRight ? h(IconChevronRight) : null,
             onClick: () => stepChange(1)
-          }, t('diffNext')),
-          commit && commit.webUrl
-            ? h(Btn, {
-                icon: IconLink ? h(IconLink) : null,
-                onClick: () => {
-                  try { window.open(commit.webUrl, '_blank', 'noopener,noreferrer') } catch { /* ignore */ }
-                }
-              }, t('openRepo'))
-            : null
+          }, t('diffNext'))
         ),
         data && data.truncated ? h('p', { className: 'dsh-cj-diff-note' }, t('diffTruncated')) : null,
         body
