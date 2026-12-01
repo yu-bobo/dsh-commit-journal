@@ -1,6 +1,6 @@
 # dsh-commit-journal
 
-DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / GitLab / GitHub）或 **本地扫描**（本机 git 根目录），浏览时间线与活跃热力图，并交给 Agent 写日/周/月报材料。
+DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / GitLab / GitHub）或 **本地扫描**（本机 git 根目录），浏览时间线与活跃热力图，**点开单次提交看变更对比**，解锁提交成就，并交给 Agent 写日/周/月报材料。
 
 | 能力 | 说明 |
 |------|------|
@@ -8,7 +8,8 @@ DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / Gi
 | 多账号 | 本机加密存放 PAT（仅 remote）；local 只存根路径 |
 | 增量同步 | 按关注仓库 / 作者过滤；定时任务两种模式共用 |
 | 面板 | 账号 · 仓库 · 提交 · 活跃 · 日志 · 设置 |
-| 成就 | 按提交自动解锁徽章（x2/x3/x4 档）；在「活跃」页点成就入口弹窗查看 |
+| 提交对比 | 提交列表 / 活跃日卡片按需拉取 diff（并排或内联）；目录树文件列表；不落本地库 |
+| 成就 | 20 枚提交徽章（铜/银/金 → UI x2/x3/x4）；「活跃」页入口弹窗；规则见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md) |
 | Provider | **remote：Codeup / GitLab（含自建） / GitHub（含 GHE）**；**local：本机 git** |
 
 侧栏打开「提交日志」即可使用。
@@ -20,6 +21,8 @@ DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / Gi
 ![活跃热力图](assets/screenshot-activity.png)
 
 ![成就弹窗](assets/screenshot-achievements.png)
+
+![提交变更对比](assets/screenshot-diff.png)
 
 ## 安装
 
@@ -75,6 +78,8 @@ dsh plugin --profile web add link:<本仓库路径>
 ### 共用
 
 - **提交 / 活跃 / 日志** 读本地缓存；**设置** 调整同步间隔与回溯天数（对 remote API 与 local 重扫均生效）
+- **提交对比**：在「提交」点标题或「变更」列，或在「活跃」日明细点对比图标；按需向 local / GitHub / GitLab / Codeup 拉取，不写入本地库
+- **成就**：同步后自动评估；在「活跃」左上角入口打开徽章墙（规则与阈值见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)）
 
 ### 云效 PAT 权限（仅 Codeup）
 
@@ -108,8 +113,9 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 
 - 写日报 / 周报 / 月报（按提交材料改写，保留具体功能点与影响范围）
 - 查某段时间、某个仓库、某个关键词的提交
-- 看活跃热力、某天具体改了什么
-- 先同步再汇总（数据以本地缓存为准）
+- 看活跃热力、某天具体改了什么（面板可再点开该提交的 diff）
+- 查看成就进度（`get_achievements`）
+- 先同步再汇总（数据以本地缓存为准；diff 本身不入库）
 
 面板负责配账号、关注仓库、看 UI；报告类能力主要走对话里的 tools（无「报告」页签）。
 
@@ -167,6 +173,7 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
   settings.json
   secrets/*.bin          # 仅 remote 账号
   data.json
+  achievements.json      # 成就解锁（按账号）
   holiday-cache/
   exports/
 ```
@@ -180,6 +187,8 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 - [x] 报告通用底座（merge 过滤、按仓库/按日、法定工作日出勤对照）
 - [x] 报告可选增强（conventional 解析 / `groupBy=ticket`）
 - [x] 变更汇总（增删行 / 可得时的文件数；不存路径；同步写入，并每轮最多回填 100 条缺 stats 历史）
+- [x] 提交成就（20 徽章 · 铜银金 / x2x3x4；活跃页弹窗；规则见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)）
+- [x] 提交变更对比（按需拉取 · 并排/内联 · 目录树文件列表；提交页 / 活跃日入口）
 
 ## License
 
