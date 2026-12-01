@@ -1,6 +1,6 @@
 {
   "name": "dsh-commit-journal",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "DeepSeek Harness plugin: sync commits via Codeup / GitLab / GitHub (or local git root scan), query history, build day/week/month reports, show an activity heatmap, and unlock commit achievements.",
   "type": "module",
   "license": "MIT",

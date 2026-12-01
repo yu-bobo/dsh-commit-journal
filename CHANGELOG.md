@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Diff: open on-demand commit diffs from the commits list or activity day cards (side-by-side / inline); not persisted locally
+- Diff: providers pull live via local `git show`, GitHub, GitLab, or Codeup; root/merge commits handled safely
+- Diff viewer: file list as a collapsible directory tree; prev/next hunk across files; filter with clear; sticky file name and red/green line stats
+
 ## 0.7.0
 
 - Achievements: 20 commit-based badges with bronze/silver/gold tiers (UI x2/x3/x4); unlocks persist in `achievements.json`
