@@ -37,6 +37,11 @@ export function settingsPath(): string {
   return join(getDataRoot(), 'settings.json')
 }
 
+// UI 进程 listen 后写入，面板侧可读以解析自定义 uiPort
+export function uiListenPath(): string {
+  return join(getDataRoot(), 'ui-listen.json')
+}
+
 export function secretPath(name: string): string {
   return join(getDataRoot(), 'secrets', `${name}.bin`)
 }

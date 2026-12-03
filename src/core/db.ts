@@ -9,6 +9,7 @@ import type {
   SyncLog,
   SyncState
 } from './types.js'
+import { mergeBranchLists } from './commitBranches.js'
 
 export interface RepoRecord extends RepoRef {
   accountId: string
@@ -29,9 +30,13 @@ const empty: DbData = {
 }
 
 function migrateCommit(raw: any): StoredCommit {
+  const branches = mergeBranchLists(
+    Array.isArray(raw.branches) ? raw.branches : undefined
+  )
   return {
     ...raw,
-    repoId: String(raw.repoId)
+    repoId: String(raw.repoId),
+    ...(branches.length ? { branches } : {})
   }
 }
 
@@ -52,9 +57,14 @@ function migrateRepo(raw: any): RepoRecord {
 }
 
 function migrateSyncState(raw: any): SyncState {
+  const branch =
+    raw.branch != null && String(raw.branch).trim()
+      ? String(raw.branch).trim()
+      : undefined
   return {
     accountId: String(raw.accountId),
     repoId: String(raw.repoId),
+    ...(branch ? { branch } : {}),
     lastSyncedAt: String(raw.lastSyncedAt || ''),
     lookbackDays: raw.lookbackDays
   }
@@ -137,17 +147,50 @@ export const db = {
     return list
   },
 
-  getSyncState(accountId: string, repoId: string): SyncState | undefined {
-    return load().syncState.find((s) => s.accountId === accountId && s.repoId === repoId)
+  getSyncState(
+    accountId: string,
+    repoId: string,
+    branch: string
+  ): SyncState | undefined {
+    const rows = load().syncState.filter(
+      (s) => s.accountId === accountId && s.repoId === repoId
+    )
+    const exact = rows.find((s) => (s.branch || '') === branch)
+    if (exact) return exact
+    // 旧数据无 branch：仅在查该仓「默认分支」时由调用方决定是否回退
+    return undefined
+  },
+
+  // 无 branch 字段的旧同步状态（升级前一仓一条）
+  getLegacySyncState(accountId: string, repoId: string): SyncState | undefined {
+    return load().syncState.find(
+      (s) => s.accountId === accountId && s.repoId === repoId && !s.branch
+    )
   },
 
   setSyncState(state: SyncState): void {
     const data = load()
+    const branch = (state.branch || '').trim()
+    const next: SyncState = { ...state, branch }
     const idx = data.syncState.findIndex(
-      (s) => s.accountId === state.accountId && s.repoId === state.repoId
+      (s) =>
+        s.accountId === next.accountId &&
+        s.repoId === next.repoId &&
+        (s.branch || '') === branch
     )
-    if (idx >= 0) data.syncState[idx] = state
-    else data.syncState.push(state)
+    if (idx >= 0) data.syncState[idx] = next
+    else data.syncState.push(next)
+    // 写入带 branch 的新行后，清掉同仓无 branch 的旧行，避免重复回退
+    if (branch) {
+      data.syncState = data.syncState.filter(
+        (s) =>
+          !(
+            s.accountId === next.accountId &&
+            s.repoId === next.repoId &&
+            !s.branch
+          )
+      )
+    }
     save(data)
   },
 
@@ -171,48 +214,59 @@ export const db = {
       .map((c) => ({ ...c }))
   },
 
-  insertCommits(commits: StoredCommit[]): number {
-    if (commits.length === 0) return 0
+  insertCommits(commits: StoredCommit[]): { inserted: number; updated: number } {
+    if (commits.length === 0) return { inserted: 0, updated: 0 }
     const data = load()
     const index = new Map(data.commits.map((c, i) => [`${c.accountId}:${c.sha}`, i]))
     let inserted = 0
     let updated = 0
     for (const c of commits) {
       const key = `${c.accountId}:${c.sha}`
+      const incomingBranches = mergeBranchLists(c.branches)
+      const normalized: StoredCommit = {
+        ...c,
+        ...(incomingBranches.length ? { branches: incomingBranches } : {})
+      }
       const idx = index.get(key)
       if (idx == null) {
-        data.commits.push(c)
+        data.commits.push(normalized)
         index.set(key, data.commits.length - 1)
         inserted++
         continue
       }
       const prev = data.commits[idx]
-      const nextMsg = (c.message || '').trim()
+      const nextMsg = (normalized.message || '').trim()
       const prevMsg = (prev.message || '').trim()
       const msgUpgrade = Boolean(nextMsg && nextMsg.length > prevMsg.length)
       const statsUpgrade =
         prev.additions == null &&
         prev.deletions == null &&
-        (c.additions != null || c.deletions != null || c.filesChanged != null)
-      if (!msgUpgrade && !statsUpgrade) continue
+        (normalized.additions != null ||
+          normalized.deletions != null ||
+          normalized.filesChanged != null)
+      const mergedBranches = mergeBranchLists(prev.branches, normalized.branches)
+      const branchChanged =
+        mergedBranches.join('\0') !== mergeBranchLists(prev.branches).join('\0')
+      if (!msgUpgrade && !statsUpgrade && !branchChanged) continue
       data.commits[idx] = {
         ...prev,
-        title: msgUpgrade ? c.title || prev.title : prev.title,
+        title: msgUpgrade ? normalized.title || prev.title : prev.title,
         message: msgUpgrade ? nextMsg : prev.message,
-        webUrl: c.webUrl || prev.webUrl,
-        syncedAt: c.syncedAt || prev.syncedAt,
+        webUrl: normalized.webUrl || prev.webUrl,
+        syncedAt: normalized.syncedAt || prev.syncedAt,
         ...(statsUpgrade
           ? {
-              additions: c.additions,
-              deletions: c.deletions,
-              filesChanged: c.filesChanged
+              additions: normalized.additions,
+              deletions: normalized.deletions,
+              filesChanged: normalized.filesChanged
             }
-          : {})
+          : {}),
+        ...(mergedBranches.length ? { branches: mergedBranches } : {})
       }
       updated++
     }
     if (inserted > 0 || updated > 0) save(data)
-    return inserted
+    return { inserted, updated }
   },
 
   queryCommits(opts: {

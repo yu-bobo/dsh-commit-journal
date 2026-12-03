@@ -43,7 +43,89 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'commit-journal'
     const NS = 'commitJournal'
-    const API = 'http://127.0.0.1:39282'
+    const DEFAULT_API = 'http://127.0.0.1:39282'
+    const API_BASE_KEY = 'dsh-cj-api-base'
+    let API = DEFAULT_API
+
+    function isApiBase(v) {
+      return Boolean(v && /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(String(v)))
+    }
+
+    function readStoredApiBase() {
+      try {
+        const v = localStorage.getItem(API_BASE_KEY)
+        if (isApiBase(v)) return v
+      } catch { /* ignore */ }
+      return null
+    }
+
+    // DSH 面板可 require fs 时，读宿主写入的 listen 文件 / settings.uiPort
+    function readHostApiBase() {
+      try {
+        const fs = require('fs')
+        const os = require('os')
+        const path = require('path')
+        const root =
+          (typeof process !== 'undefined' && process.env && process.env.DSH_COMMIT_JOURNAL_HOME) ||
+          path.join(os.homedir(), '.dsh-commit-journal')
+        const listenFile = path.join(root, 'ui-listen.json')
+        if (fs.existsSync(listenFile)) {
+          const j = JSON.parse(fs.readFileSync(listenFile, 'utf8'))
+          if (j && isApiBase(j.apiBase)) return j.apiBase
+          if (j && j.listenPort) {
+            const b = 'http://127.0.0.1:' + j.listenPort
+            if (isApiBase(b)) return b
+          }
+        }
+        const settingsFile = path.join(root, 'settings.json')
+        if (fs.existsSync(settingsFile)) {
+          const j = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+          if (j && j.uiPort) {
+            const b = 'http://127.0.0.1:' + j.uiPort
+            if (isApiBase(b)) return b
+          }
+        }
+      } catch { /* 浏览器或无 fs */ }
+      return null
+    }
+
+    function setApiBase(base) {
+      const next = String(base || '').replace(/\/$/, '')
+      if (!isApiBase(next)) return
+      API = next
+      try { localStorage.setItem(API_BASE_KEY, next) } catch { /* ignore */ }
+    }
+
+    // 宿主 listen 文件 → localStorage → 默认；连上后以 /api/health 为准
+    async function probeApiBase() {
+      const host = readHostApiBase()
+      const saved = readStoredApiBase()
+      if (host) API = host
+      else if (saved) API = saved
+      const candidates = []
+      if (host) candidates.push(host)
+      if (saved && !candidates.includes(saved)) candidates.push(saved)
+      if (!candidates.includes(DEFAULT_API)) candidates.push(DEFAULT_API)
+      let lastErr = null
+      for (const base of candidates) {
+        try {
+          const res = await fetch(base + '/api/health', { method: 'GET' })
+          if (!res.ok) throw new Error('health ' + res.status)
+          let data = null
+          try { data = await res.json() } catch { data = null }
+          const next =
+            (data && data.apiBase) ||
+            (data && data.listenPort ? 'http://127.0.0.1:' + data.listenPort : null) ||
+            (data && data.port ? 'http://127.0.0.1:' + data.port : null) ||
+            base
+          setApiBase(next)
+          return API
+        } catch (e) {
+          lastErr = e
+        }
+      }
+      throw lastErr || new Error('无法连接本地提交日志服务')
+    }
     const TABS = [
       { id: 'accounts', zh: '账号', en: 'Accounts' },
       { id: 'repos', zh: '仓库', en: 'Repos' },
@@ -81,6 +163,7 @@ window.__ModuleLoader__.load({
         saveWatch: 'Save watched',
         query: 'Query',
         clearCommits: 'Reset local commits',
+        clearRepoCommits: 'Reset',
         clearLogs: 'Clear logs',
         accountMode: 'Mode',
         modeRemote: 'Remote pull',
@@ -131,10 +214,16 @@ window.__ModuleLoader__.load({
         defaultBranch: 'Default sync branch',
         defaultBranchPh: 'master / main / develop',
         watched: 'Watched',
-        branch: 'Branch',
+        branch: 'Branches',
         branchFilterPh: 'Filter branches',
         branchLoading: 'Loading branches…',
         branchNoMatch: 'No matching branches',
+        branchMultiHint: 'Check branches to sync; none = default only',
+        branchMore: '+{n}',
+        branches: 'Branches',
+        branchUnknown: '—',
+        branchUnknownHint:
+          'No branch metadata yet (synced before this field existed). Reset local commits on the Repos tab, then sync again.',
         time: 'Time',
         repo: 'Repo',
         title: 'Message',
@@ -164,6 +253,7 @@ window.__ModuleLoader__.load({
         noData: 'No data yet. Sync commits first.',
         confirmDelete: 'Delete this account?',
         confirmClearCommits: 'Clear local commits for this account?',
+        confirmClearRepoCommits: 'Clear local commits for this repository?',
         confirmClearLogs: 'Clear sync logs?',
         keyword: 'Keyword',
         from: 'From',
@@ -174,7 +264,8 @@ window.__ModuleLoader__.load({
         pageOf: 'Page',
         pageSizeLabel: '/ page',
         totalItems: '{n} total',
-        syncOk: 'Synced: +{n} commits ({f} fetched)',
+        syncOk: 'Synced: +{n} new ({f} fetched)',
+        syncUpdated: ', updated {u}',
         syncPartial: 'Synced +{n}, {e} repo error(s)',
         refreshOk: 'Repos refreshed',
         saveWatchOk: 'Watched repos saved',
@@ -277,6 +368,7 @@ window.__ModuleLoader__.load({
         saveWatch: '保存关注',
         query: '查询',
         clearCommits: '重置本地提交',
+        clearRepoCommits: '重置',
         clearLogs: '清除日志',
         accountMode: '模式',
         modeRemote: '远程拉取',
@@ -328,9 +420,15 @@ window.__ModuleLoader__.load({
         defaultBranchPh: 'master / main / develop',
         watched: '关注',
         branch: '分支',
+        branches: '分支',
         branchFilterPh: '过滤分支',
         branchLoading: '分支加载中…',
         branchNoMatch: '没有匹配的分支',
+        branchMultiHint: '勾选要同步的分支；不选则只同步默认分支',
+        branchMore: '+{n}',
+        branchUnknown: '—',
+        branchUnknownHint:
+          '尚无分支信息（旧数据同步时未记录）。请到「仓库」页重置本地提交后再同步。',
         time: '时间',
         repo: '仓库',
         title: '说明',
@@ -360,6 +458,7 @@ window.__ModuleLoader__.load({
         noData: '暂无数据，请先同步提交。',
         confirmDelete: '确定删除该账号？',
         confirmClearCommits: '清除该账号本地提交记录？',
+        confirmClearRepoCommits: '清除该仓库的本地提交记录？',
         confirmClearLogs: '清除同步日志？',
         keyword: '关键词',
         from: '开始',
@@ -371,6 +470,7 @@ window.__ModuleLoader__.load({
         pageSizeLabel: '条/页',
         totalItems: '共 {n} 条',
         syncOk: '同步完成：新增 {n} 条（拉取 {f}）',
+        syncUpdated: '，更新 {u}',
         syncPartial: '同步部分完成：新增 {n}，{e} 个仓库出错',
         refreshOk: '仓库列表已刷新',
         saveWatchOk: '关注列表已保存',
@@ -852,6 +952,15 @@ window.__ModuleLoader__.load({
       .dsh-cj-select-option[data-selected="1"] {
         color: var(--dsw-alias-brand-primary);
         font-weight: 600;
+      }
+      .dsh-cj-select-option.is-multi {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .dsh-cj-select-option.is-multi input {
+        margin: 0;
+        flex: none;
       }
       .dsh-cj-select-option:disabled {
         opacity: 0.45;
@@ -2159,9 +2268,11 @@ window.__ModuleLoader__.load({
     function syncToastText(t, result) {
       const inserted = result && result.inserted != null ? result.inserted : 0
       const fetched = result && result.fetched != null ? result.fetched : 0
+      const updated = result && result.updated != null ? result.updated : 0
       const errN = result && result.errors ? result.errors.length : 0
       if (errN) return fillMsg(t('syncPartial'), { n: inserted, e: errN })
-      return fillMsg(t('syncOk'), { n: inserted, f: fetched })
+      return fillMsg(t('syncOk'), { n: inserted, f: fetched }) +
+        (updated ? fillMsg(t('syncUpdated'), { u: updated }) : '')
     }
 
     async function api(path, options) {
@@ -3152,11 +3263,25 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function BranchSelect({ accountId, repo, value, onChange, notify, t }) {
+    /**
+     * 仓库分支多选：空数组 = 只同步默认分支；非空 = 精确同步所列分支
+     */
+    function BranchSelect({ accountId, repo, value, onChange, notify, t, accountDefaultBranch }) {
       const [options, setOptions] = useState([])
       const [loading, setLoading] = useState(false)
+      const [open, setOpen] = useState(false)
+      const [query, setQuery] = useState('')
       const loaded = React.useRef(false)
-      const fallback = repo.defaultBranch || 'master'
+      const anchorRef = useRef(null)
+      const menuRef = useRef(null)
+      const filterRef = useRef(null)
+      const [menuStyle, setMenuStyle] = useState(null)
+      // 与 resolveSyncBranches 一致：仓默认 → 账号默认 → master
+      const fallback =
+        (repo.defaultBranch || '').trim() ||
+        (accountDefaultBranch || '').trim() ||
+        'master'
+      const selected = Array.isArray(value) ? value.filter(Boolean) : (value ? [String(value)] : [])
 
       const ensureLoaded = async () => {
         if (loaded.current || loading) return
@@ -3183,27 +3308,226 @@ window.__ModuleLoader__.load({
         setOptions(fallback ? [fallback] : [])
       }, [repo.id, fallback])
 
-      const current = value || fallback
-      const list = options.includes(current) ? options : (current ? [current].concat(options) : options)
+      useEffect(() => {
+        if (!open) setQuery('')
+      }, [open])
 
-      return h(SelectField, {
-        style: { width: 160 },
-        value: current,
-        title: t('branch'),
-        'aria-label': t('branch'),
-        boundScroll: true,
-        filterable: true,
-        filterPlaceholder: t('branchFilterPh'),
-        loading,
-        loadingLabel: t('branchLoading'),
-        emptyLabel: t('branchNoMatch'),
-        onOpen: () => { ensureLoaded().catch(() => {}) },
-        options: list.map((name) => ({
-          value: name,
-          label: name === fallback ? (name + ' (' + t('defaultBranch') + ')') : name
-        })),
-        onChange: (v) => onChange(v === fallback ? '' : v)
-      })
+      const close = useCallback(() => setOpen(false), [])
+      const openMenu = useCallback(() => {
+        setOpen(true)
+        ensureLoaded().catch(() => {})
+      }, [accountId, repo.id, loading])
+
+      const list = useMemo(() => {
+        const base = options.slice()
+        for (const name of selected) {
+          if (name && !base.includes(name)) base.unshift(name)
+        }
+        if (fallback && !base.includes(fallback)) base.unshift(fallback)
+        return base
+      }, [options, selected, fallback])
+
+      const q = query.trim().toLowerCase()
+      const shown = q
+        ? list.filter((name) => name.toLowerCase().includes(q))
+        : list
+
+      // 无覆盖时视觉上勾选默认分支
+      const checkedSet = useMemo(() => {
+        if (!selected.length) return new Set(fallback ? [fallback] : [])
+        return new Set(selected)
+      }, [selected, fallback])
+
+      const emit = useCallback((nextList) => {
+        const unique = []
+        const seen = new Set()
+        for (const name of nextList) {
+          const n = String(name || '').trim()
+          if (!n || seen.has(n)) continue
+          seen.add(n)
+          unique.push(n)
+        }
+        // 仅默认分支 ≡ 无覆盖
+        if (unique.length === 1 && unique[0] === fallback) onChange([])
+        else onChange(unique)
+      }, [fallback, onChange])
+
+      const toggle = useCallback((name) => {
+        const on = checkedSet.has(name)
+        if (!selected.length) {
+          // 从「仅默认」进入显式列表
+          if (name === fallback) return
+          emit(fallback ? [fallback, name] : [name])
+          return
+        }
+        if (on) {
+          const next = selected.filter((x) => x !== name)
+          emit(next)
+        } else {
+          emit(selected.concat([name]))
+        }
+      }, [checkedSet, selected, fallback, emit])
+
+      const summary = !selected.length
+        ? (fallback ? fallback + ' (' + t('defaultBranch') + ')' : '—')
+        : selected.length === 1
+          ? selected[0]
+          : selected[0] + ' ' + String(t('branchMore') || '+{n}').replace('{n}', String(selected.length - 1))
+
+      useEffect(() => {
+        if (!open) return undefined
+        const place = () => {
+          const el = anchorRef.current
+          if (!el) return
+          const scrollBody = el.closest('.dsh-cj-table-body')
+          const a = el.getBoundingClientRect()
+          if (scrollBody) {
+            const b = scrollBody.getBoundingClientRect()
+            if (a.bottom <= b.top || a.top >= b.bottom) {
+              close()
+              return
+            }
+            const width = Math.max(a.width, 220)
+            const rows = loading ? 1 : Math.max(shown.length, 1)
+            const chrome = 44
+            const estimate = Math.min(280, Math.max(rows * 38 + 8 + chrome, 40 + chrome))
+            const spaceBelow = Math.max(0, b.bottom - a.bottom - 8)
+            const spaceAbove = Math.max(0, a.top - b.top - 8)
+            let topVp = a.bottom + 4
+            let height = Math.min(estimate, Math.max(spaceBelow, 40))
+            if (spaceBelow < Math.min(estimate, 120) && spaceAbove > spaceBelow) {
+              height = Math.min(estimate, Math.max(spaceAbove, 40))
+              topVp = a.top - 4 - height
+            }
+            const leftVp = Math.min(Math.max(a.left, b.left), Math.max(b.left, b.right - width))
+            setMenuStyle({
+              position: 'absolute',
+              left: Math.round(leftVp - b.left + scrollBody.scrollLeft) + 'px',
+              top: Math.round(topVp - b.top + scrollBody.scrollTop) + 'px',
+              width: Math.round(width) + 'px',
+              maxHeight: Math.round(height) + 'px'
+            })
+            return
+          }
+          setMenuStyle({
+            position: 'fixed',
+            left: Math.round(a.left) + 'px',
+            top: Math.round(a.bottom + 4) + 'px',
+            width: Math.round(Math.max(a.width, 220)) + 'px',
+            maxHeight: '280px'
+          })
+        }
+        place()
+        const id = requestAnimationFrame(() => {
+          const input = filterRef.current
+          if (input) input.focus({ preventScroll: true })
+        })
+        const onDoc = (e) => {
+          const tgt = e.target
+          if (anchorRef.current && anchorRef.current.contains(tgt)) return
+          if (menuRef.current && menuRef.current.contains(tgt)) return
+          close()
+        }
+        const onKey = (e) => { if (e.key === 'Escape') close() }
+        window.addEventListener('resize', place)
+        window.addEventListener('scroll', place, true)
+        document.addEventListener('mousedown', onDoc, true)
+        document.addEventListener('keydown', onKey, true)
+        return () => {
+          cancelAnimationFrame(id)
+          window.removeEventListener('resize', place)
+          window.removeEventListener('scroll', place, true)
+          document.removeEventListener('mousedown', onDoc, true)
+          document.removeEventListener('keydown', onKey, true)
+        }
+      }, [open, close, loading, shown.length])
+
+      const scrollBody = anchorRef.current
+        ? anchorRef.current.closest('.dsh-cj-table-body')
+        : null
+      const menu = open && menuStyle
+        ? h('div', {
+            ref: menuRef,
+            className: [
+              'dsh-cj-select-menu',
+              scrollBody ? 'is-bound' : '',
+              'is-filterable'
+            ].filter(Boolean).join(' '),
+            style: menuStyle,
+            role: 'listbox',
+            'aria-multiselectable': 'true'
+          },
+            h('div', { className: 'dsh-cj-select-filter' },
+              h('input', {
+                ref: filterRef,
+                className: 'dsh-cj-input',
+                type: 'text',
+                value: query,
+                placeholder: t('branchFilterPh'),
+                'aria-label': t('branchFilterPh'),
+                onChange: (e) => setQuery(e.target.value),
+                onClick: (e) => e.stopPropagation()
+              })
+            ),
+            h('div', { className: 'dsh-cj-select-list' },
+              loading
+                ? h('div', { className: 'dsh-cj-select-status', role: 'status' },
+                    h('span', { className: 'dsh-cj-select-spin', 'aria-hidden': true }),
+                    t('branchLoading')
+                  )
+                : (shown.length
+                    ? shown.map((name) => {
+                        const checked = checkedSet.has(name)
+                        return h('button', {
+                          key: name,
+                          type: 'button',
+                          role: 'option',
+                          className: 'dsh-cj-select-option is-multi',
+                          'data-selected': checked ? '1' : '0',
+                          'aria-selected': checked,
+                          title: name === fallback ? t('branchMultiHint') : name,
+                          onClick: (e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            toggle(name)
+                          }
+                        },
+                          h('input', {
+                            type: 'checkbox',
+                            checked,
+                            tabIndex: -1,
+                            readOnly: true,
+                            'aria-hidden': true
+                          }),
+                          name === fallback ? (name + ' (' + t('defaultBranch') + ')') : name
+                        )
+                      })
+                    : h('div', { className: 'dsh-cj-select-status' }, t('branchNoMatch')))
+            )
+          )
+        : null
+
+      return h(React.Fragment, null,
+        h('button', {
+          ref: anchorRef,
+          type: 'button',
+          className: 'dsh-cj-btn dsh-cj-btn-sized dsh-cj-control dsh-cj-select-trigger',
+          style: { width: 180 },
+          title: t('branchMultiHint'),
+          'aria-label': t('branch'),
+          'aria-expanded': open ? 'true' : 'false',
+          'aria-haspopup': 'listbox',
+          onClick: () => { if (open) close(); else openMenu() }
+        },
+          h('span', { className: 'dsh-cj-select-label' }, summary),
+          h('span', { className: 'dsh-cj-select-caret', 'aria-hidden': true },
+            IconChevronDown ? h(IconChevronDown) : '▾'
+          )
+        ),
+        menu && scrollBody && ReactDOM && ReactDOM.createPortal
+          ? ReactDOM.createPortal(menu, scrollBody)
+          : menu
+      )
     }
 
     function WatchFilter({ t, value, onChange }) {
@@ -3233,25 +3557,44 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function ReposPage({ t, accountId, accountMode, busy, setBusy, notify }) {
+    function ReposPage({ t, accountId, accountMode, accountDefaultBranch, busy, setBusy, notify }) {
       const [repos, setRepos] = useState([])
       const [watched, setWatched] = useState([])
       const [branches, setBranches] = useState({})
+      const [reposReady, setReposReady] = useState(false)
       const [keyword, setKeyword] = useState('')
       const [watchFilter, setWatchFilter] = useState('watched')
       const [page, setPage] = useState(1)
       const [pageSize, setPageSize] = useState(10)
       const isLocal = accountMode === 'local'
+      const loadGen = React.useRef(0)
 
       const load = useCallback(async () => {
         if (!accountId) return
+        const gen = ++loadGen.current
+        setReposReady(false)
         const data = await api('/api/repos?accountId=' + encodeURIComponent(accountId))
+        if (gen !== loadGen.current) return
         setRepos(data.repos || [])
         setWatched(data.watchedRepoIds || [])
-        setBranches(data.repoBranches || {})
+        // repoBranches: repoId -> string[]（兼容旧 string）
+        const raw = data.repoBranches || {}
+        const next = {}
+        for (const [id, v] of Object.entries(raw)) {
+          next[id] = Array.isArray(v) ? v.filter(Boolean) : (v ? [String(v)] : [])
+        }
+        setBranches(next)
+        setReposReady(true)
       }, [accountId])
 
-      useEffect(() => { load().catch((e) => notify(e.message || String(e), 'error')) }, [load, notify])
+      useEffect(() => {
+        setRepos([])
+        setWatched([])
+        setBranches({})
+        setReposReady(false)
+        if (!accountId) return
+        load().catch((e) => notify(e.message || String(e), 'error'))
+      }, [accountId, load, notify])
       useEffect(() => { setPage(1) }, [keyword, watchFilter, accountId, pageSize])
 
       const allMode = watched.length === 0
@@ -3306,9 +3649,10 @@ window.__ModuleLoader__.load({
               }
             }, isLocal ? t('refreshScan') : t('refresh')),
             h(Btn, {
-              disabled: busy,
+              disabled: busy || !reposReady,
               icon: IconSave ? h(IconSave) : null,
               onClick: async () => {
+                if (!reposReady) return
                 setBusy(true)
                 try {
                   await api('/api/repos/watch', {
@@ -3322,7 +3666,7 @@ window.__ModuleLoader__.load({
               }
             }, t('saveWatch')),
             h(Btn, {
-              primary: true, disabled: busy,
+              primary: true, disabled: busy || !reposReady,
               icon: IconDownload ? h(IconDownload) : null,
               onClick: async () => {
                 setBusy(true)
@@ -3332,7 +3676,20 @@ window.__ModuleLoader__.load({
                 } catch (e) { notify(e.message || String(e), 'error') }
                 finally { setBusy(false) }
               }
-            }, isLocal ? t('syncWatchedLocal') : t('syncWatched'))
+            }, isLocal ? t('syncWatchedLocal') : t('syncWatched')),
+            h(Btn, {
+              danger: true, disabled: busy,
+              icon: IconTrash ? h(IconTrash) : null,
+              onClick: async () => {
+                if (!confirm(t('confirmClearCommits'))) return
+                setBusy(true)
+                try {
+                  await api('/api/commits/clear', { method: 'POST', body: JSON.stringify({ accountId }) })
+                  notify(t('clearOk'), 'success')
+                } catch (e) { notify(e.message || String(e), 'error') }
+                finally { setBusy(false) }
+              }
+            }, t('clearCommits'))
           )
         ),
         h(TableScroll, {
@@ -3364,10 +3721,11 @@ window.__ModuleLoader__.load({
                     repo: r,
                     t,
                     notify,
-                    value: branches[r.id] || '',
+                    accountDefaultBranch: accountDefaultBranch || 'master',
+                    value: branches[r.id] || [],
                     onChange: (next) => {
                       const nextMap = { ...branches }
-                      if (!next) delete nextMap[r.id]
+                      if (!next || !next.length) delete nextMap[r.id]
                       else nextMap[r.id] = next
                       setBranches(nextMap)
                     }
@@ -3376,7 +3734,10 @@ window.__ModuleLoader__.load({
                 h('td', null,
                   h('div', { className: 'dsh-cj-actions' },
                     h(Btn, {
+                      className: 'dsh-cj-btn-icon',
                       disabled: busy,
+                      title: t('sync'),
+                      'aria-label': t('sync'),
                       icon: IconDownload ? h(IconDownload) : null,
                       onClick: async () => {
                         setBusy(true)
@@ -3389,15 +3750,38 @@ window.__ModuleLoader__.load({
                         } catch (e) { notify(e.message || String(e), 'error') }
                         finally { setBusy(false) }
                       }
-                    }, t('sync')),
+                    }, IconDownload ? null : t('sync')),
                     r.webUrl
                       ? h(Btn, {
+                          className: 'dsh-cj-btn-icon',
+                          title: t('openRepo'),
+                          'aria-label': t('openRepo'),
                           icon: IconLink ? h(IconLink) : null,
                           onClick: () => {
                             try { window.open(r.webUrl, '_blank', 'noopener,noreferrer') } catch { /* ignore */ }
                           }
-                        }, t('openRepo'))
-                      : null
+                        }, IconLink ? null : t('openRepo'))
+                      : null,
+                    h(Btn, {
+                      className: 'dsh-cj-btn-icon',
+                      danger: true,
+                      disabled: busy,
+                      title: t('clearRepoCommits'),
+                      'aria-label': t('clearRepoCommits'),
+                      icon: IconTrash ? h(IconTrash) : null,
+                      onClick: async () => {
+                        if (!confirm(t('confirmClearRepoCommits'))) return
+                        setBusy(true)
+                        try {
+                          await api('/api/commits/clear', {
+                            method: 'POST',
+                            body: JSON.stringify({ accountId, repoId: r.id })
+                          })
+                          notify(t('clearOk'), 'success')
+                        } catch (e) { notify(e.message || String(e), 'error') }
+                        finally { setBusy(false) }
+                      }
+                    }, IconTrash ? null : t('clearRepoCommits'))
                   )
                 )
               )
@@ -3510,31 +3894,24 @@ window.__ModuleLoader__.load({
                 .catch((e) => notify(e.message || String(e), 'error'))
                 .finally(() => setBusy(false))
             }
-          }, t('query')),
-          h(Btn, {
-            danger: true, disabled: busy,
-            icon: IconTrash ? h(IconTrash) : null,
-            onClick: async () => {
-              if (!confirm(t('confirmClearCommits'))) return
-              setBusy(true)
-              try {
-                await api('/api/commits/clear', { method: 'POST', body: JSON.stringify({ accountId }) })
-                await load(1)
-                notify(t('clearOk'), 'success')
-              } catch (e) { notify(e.message || String(e), 'error') }
-              finally { setBusy(false) }
-            }
-          }, t('clearCommits'))
+          }, t('query'))
         ),
         h(TableScroll, {
           head: h('thead', null, h('tr', null,
-            h('th', null, t('time')), h('th', null, t('repo')), h('th', null, t('title')),
+            h('th', null, t('time')), h('th', null, t('repo')), h('th', null, t('branches')),
+            h('th', null, t('title')),
             h('th', null, t('diff')), h('th', null, t('author')), h('th', null, t('sha'))
           )),
           children: h('tbody', null, items.map((c) =>
             h('tr', { key: c.id },
-              h('td', null, (c.committedAt || '').slice(0, 16).replace('T', ' ')),
+              h('td', null, formatLocalDateTime(c.committedAt, false)),
               h('td', null, shortRepoLabel(c.repoName)),
+              h('td', {
+                className: 'dsh-cj-td-clip',
+                title: (c.branches && c.branches.length)
+                  ? c.branches.join(', ')
+                  : t('branchUnknownHint')
+              }, (c.branches && c.branches.length) ? c.branches.join(', ') : t('branchUnknown')),
               h('td', null,
                 h('button', {
                   type: 'button',
@@ -3587,16 +3964,25 @@ window.__ModuleLoader__.load({
       return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 周' + wd
     }
 
-    function formatUnlockAt(iso) {
+    // ISO（含 UTC Z）→ 本机本地时间 YYYY-MM-DD HH:mm[:ss]
+    function formatLocalDateTime(iso, withSeconds) {
       if (!iso) return '—'
       const d = new Date(iso)
-      if (Number.isNaN(d.getTime())) return String(iso)
+      if (Number.isNaN(d.getTime())) {
+        return String(iso).replace('T', ' ').slice(0, withSeconds ? 19 : 16)
+      }
       const y = d.getFullYear()
       const m = String(d.getMonth() + 1).padStart(2, '0')
       const day = String(d.getDate()).padStart(2, '0')
       const hh = String(d.getHours()).padStart(2, '0')
       const mm = String(d.getMinutes()).padStart(2, '0')
-      return y + '-' + m + '-' + day + ' ' + hh + ':' + mm
+      if (!withSeconds) return y + '-' + m + '-' + day + ' ' + hh + ':' + mm
+      const ss = String(d.getSeconds()).padStart(2, '0')
+      return y + '-' + m + '-' + day + ' ' + hh + ':' + mm + ':' + ss
+    }
+
+    function formatUnlockAt(iso) {
+      return formatLocalDateTime(iso, false)
     }
 
     function formatUnlockDate(iso) {
@@ -4241,7 +4627,13 @@ window.__ModuleLoader__.load({
                     },
                       h('div', { className: 'dsh-cj-commit-head' },
                         h('span', null, (c.time || '').slice(11, 16) || '—'),
-                        h('span', { className: 'dsh-cj-commit-repo', title: c.repo }, shortRepoLabel(c.repo))
+                        h('span', { className: 'dsh-cj-commit-repo', title: c.repo }, shortRepoLabel(c.repo)),
+                        h('span', {
+                          className: 'dsh-cj-muted',
+                          title: (c.branches && c.branches.length)
+                            ? c.branches.join(', ')
+                            : t('branchUnknownHint')
+                        }, (c.branches && c.branches.length) ? c.branches.join(', ') : t('branchUnknown'))
                       ),
                       h('div', { className: 'dsh-cj-commit-title' }, c.title),
                       h('div', { className: 'dsh-cj-commit-meta' },
@@ -4348,7 +4740,7 @@ window.__ModuleLoader__.load({
           children: h('tbody', null, items.map((l) =>
             h('tr', { key: l.id },
               h('td', null, logLevelTag(t, l.level)),
-              h('td', null, (l.at || '').replace('T', ' ').slice(0, 19)),
+              h('td', null, formatLocalDateTime(l.at, true)),
               h('td', null, l.message)
             )
           ))
@@ -4504,6 +4896,8 @@ window.__ModuleLoader__.load({
         let cancelled = false
         api('/api/settings').then((s) => {
           if (cancelled) return
+          if (s && s.apiBase) setApiBase(s.apiBase)
+          else if (s && s.listenPort) setApiBase('http://127.0.0.1:' + s.listenPort)
           setForm({
             syncIntervalMinutes: s.syncIntervalMinutes,
             syncLookbackDays: s.syncLookbackDays,
@@ -4939,8 +5333,13 @@ window.__ModuleLoader__.load({
       const stats = diffStatsOf(commit, files)
       const title = (commit && commit.title) || (loading ? t('diffLoading') : t('diffFailed'))
       const metaBits = commit
-        ? [commit.repoName, commit.shortId, commit.authorName, (commit.committedAt || '').slice(0, 16).replace('T', ' ')]
-            .filter(Boolean)
+        ? [
+            commit.repoName,
+            commit.branches && commit.branches.length ? commit.branches.join(', ') : null,
+            commit.shortId,
+            commit.authorName,
+            formatLocalDateTime(commit.committedAt, false)
+          ].filter(Boolean)
         : []
       const hunkCount = (file && file.hunks && file.hunks.length) || 0
       const atStart = !visualFiles.length || (visualPos <= 0 && hunkAt <= 0)
@@ -5210,8 +5609,33 @@ window.__ModuleLoader__.load({
         setActiveId(data.activeAccountId || null)
       }, [])
 
+      // 启动时本地 API 可能尚未 listen：短重试；按 health.listenPort / 本地缓存解析基址
       useEffect(() => {
-        refreshAccounts().catch((e) => notify(e.message || String(e), 'error'))
+        let cancelled = false
+        const run = async () => {
+          const delays = [0, 400, 1000, 2000, 4000]
+          let lastErr = null
+          for (const ms of delays) {
+            if (cancelled) return
+            if (ms) await new Promise((r) => setTimeout(r, ms))
+            try {
+              await probeApiBase()
+              if (cancelled) return
+              await refreshAccounts()
+              return
+            } catch (e) {
+              lastErr = e
+            }
+          }
+          if (!cancelled && lastErr) {
+            notify(
+              (lastErr && lastErr.message) || String(lastErr) || '无法连接本地提交日志服务',
+              'error'
+            )
+          }
+        }
+        run()
+        return () => { cancelled = true }
       }, [refreshAccounts, notify])
 
       useEffect(() => { setDiffId(null) }, [tab, activeId])
@@ -5310,7 +5734,13 @@ window.__ModuleLoader__.load({
             onChanged: refreshAccounts
           }),
           tab === 'repos' && h(ReposPage, {
-            t, accountId: activeId, accountMode: activeMode, busy, setBusy, notify
+            t,
+            accountId: activeId,
+            accountMode: activeMode,
+            accountDefaultBranch: (activeAccount && activeAccount.defaultBranch) || 'master',
+            busy,
+            setBusy,
+            notify
           }),
           tab === 'commits' && h(CommitsPage, {
             t, accountId: activeId, busy, setBusy, notify,

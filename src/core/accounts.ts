@@ -16,10 +16,29 @@ function normalizeRepoIds(ids?: Array<string | number>): string[] {
   return (ids ?? []).map((id) => String(id))
 }
 
-function normalizeBranches(map?: Record<string, string>): Record<string, string> {
+function normalizeBranchList(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : raw != null && raw !== '' ? [raw] : []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of list) {
+    const name = String(item || '').trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    out.push(name)
+  }
+  return out
+}
+
+// 兼容旧版一仓一字符串
+function normalizeBranches(
+  map?: Record<string, string | string[]>
+): Record<string, string[]> {
   if (!map) return {}
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(map)) out[String(k)] = v
+  const out: Record<string, string[]> = {}
+  for (const [k, v] of Object.entries(map)) {
+    const list = normalizeBranchList(v)
+    if (list.length) out[String(k)] = list
+  }
   return out
 }
 

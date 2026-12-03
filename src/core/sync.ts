@@ -6,6 +6,7 @@ import { commitFullText } from './commitText.js'
 import { formatCommitDiffStats } from './commitStats.js'
 import { shortRepoPath } from './repoDisplay.js'
 import { getAccount, getAccountToken, listAccounts } from './accounts.js'
+import { resolveSyncBranches } from './repoBranches.js'
 import { evaluateAchievements } from './achievements.js'
 import { db } from './db.js'
 import { exportsDir } from './paths.js'
@@ -93,15 +94,18 @@ export async function syncAccount(
   repoIds?: string[]
 ): Promise<SyncResult> {
   if (syncing.has(accountId)) {
-    return { accountId, fetched: 0, inserted: 0, errors: ['同步进行中，请稍后再试'] }
+    return { accountId, fetched: 0, inserted: 0, updated: 0, errors: ['同步进行中，请稍后再试'] }
   }
   syncing.add(accountId)
   const errors: string[] = []
   let fetched = 0
   let inserted = 0
+  let updated = 0
   let matched = 0
   let truncated = 0
   let statsFilled = 0
+  const fetchedShas = new Set<string>()
+  const matchedShas = new Set<string>()
   try {
     const account = getAccount(accountId)
     if (!account) throw new Error('账号不存在')
@@ -144,110 +148,145 @@ export async function syncAccount(
     }
 
     const newCommits: StoredCommit[] = []
+    const lookbackDays = getSyncLookbackDays()
     for (const repo of targets) {
-      try {
-        const branch =
-          account.repoBranches[repo.id] ||
-          repo.defaultBranch ||
-          account.defaultBranch ||
-          'master'
-        const state = db.getSyncState(accountId, repo.id)
-        const lookbackDays = getSyncLookbackDays()
-        const fullFromMs = Date.now() - lookbackDays * DAY_MS
-        const needBackfill = !state?.lastSyncedAt || lookbackDays > (state.lookbackDays ?? 0)
-        const lastMs = state?.lastSyncedAt ? Date.parse(state.lastSyncedAt) : NaN
-        const sinceMs = needBackfill
-          ? fullFromMs
-          : Number.isFinite(lastMs)
-            ? lastMs - INCREMENTAL_OVERLAP_MS
-            : fullFromMs
-        const since = toApiTime(new Date(sinceMs).toISOString())
+      const repoLabel = shortRepoPath(repo.fullName || repo.name, account.organizationId)
+      const branches = resolveSyncBranches(account, repo)
+      const defaultBranch =
+        (repo.defaultBranch || '').trim() ||
+        (account.defaultBranch || '').trim() ||
+        'master'
+      const repoBatch: StoredCommit[] = []
 
-        const { commits, capped, pages } = await provider.listCommitsSince(
-          account,
-          token,
-          repo.id,
-          { ref: branch, since }
-        )
-        fetched += commits.length
-        if (capped) {
-          truncated++
-          const msg =
-            `仓库 ${shortRepoPath(repo.fullName || repo.name, account.organizationId)}: ` +
-            `提交过多，本次只取到 ${commits.length} 条（${pages} 页上限），更早的提交可能未同步`
-          db.addSyncLog({
-            id: uuid(),
-            accountId,
-            at: new Date().toISOString(),
-            level: 'warn',
-            message: msg
-          })
-        }
+      for (const branch of branches) {
+        try {
+          let state = db.getSyncState(accountId, repo.id, branch)
+          if (!state && branch === defaultBranch) {
+            state = db.getLegacySyncState(accountId, repo.id)
+          }
+          const fullFromMs = Date.now() - lookbackDays * DAY_MS
+          const needBackfill =
+            !state?.lastSyncedAt || lookbackDays > (state.lookbackDays ?? 0)
+          const lastMs = state?.lastSyncedAt ? Date.parse(state.lastSyncedAt) : NaN
+          const sinceMs = needBackfill
+            ? fullFromMs
+            : Number.isFinite(lastMs)
+              ? lastMs - INCREMENTAL_OVERLAP_MS
+              : fullFromMs
+          const since = toApiTime(new Date(sinceMs).toISOString())
 
-        const now = new Date().toISOString()
-        const batch: StoredCommit[] = []
-        for (const c of commits) {
-          if (!matchAuthor(account, c.authorName, c.authorEmail)) continue
-          matched++
-          batch.push({
-            id: uuid(),
-            accountId,
-            repoId: repo.id,
-            repoName: shortRepoPath(repo.fullName || repo.name, account.organizationId),
-            sha: c.sha,
-            shortId: c.shortId,
-            title: c.title,
-            message: c.message,
-            authorName: c.authorName,
-            authorEmail: c.authorEmail,
-            committedAt: c.committedAt || c.authoredAt,
-            webUrl: c.webUrl,
-            syncedAt: now,
-            ...(c.additions != null ? { additions: c.additions } : {}),
-            ...(c.deletions != null ? { deletions: c.deletions } : {}),
-            ...(c.filesChanged != null ? { filesChanged: c.filesChanged } : {})
-          })
-        }
-
-        // GitHub / Codeup 列表常无 stats：对本批缺汇总的提交限并发补拉
-        if (
-          (account.provider === 'github' || account.provider === 'codeup') &&
-          batch.length > 0
-        ) {
-          const onWarn = (message: string) => {
+          const { commits, capped, pages } = await provider.listCommitsSince(
+            account,
+            token,
+            repo.id,
+            { ref: branch, since }
+          )
+          for (const c of commits) fetchedShas.add(c.sha)
+          if (capped) {
+            truncated++
+            const msg =
+              `仓库 ${repoLabel} @ ${branch}: ` +
+              `提交过多，本次只取到 ${commits.length} 条（${pages} 页上限），更早的提交可能未同步`
             db.addSyncLog({
               id: uuid(),
               accountId,
               at: new Date().toISOString(),
               level: 'warn',
-              message: `${shortRepoPath(repo.fullName || repo.name, account.organizationId)}: ${message}`
+              message: msg
             })
           }
-          statsFilled += await fillCommitStats(account, token, repo.id, batch, onWarn)
-        }
 
-        newCommits.push(...batch)
-        db.setSyncState({
-          accountId,
-          repoId: repo.id,
-          lastSyncedAt: now,
-          lookbackDays
-        })
-      } catch (e: any) {
-        const msg = `仓库 ${shortRepoPath(repo.fullName || repo.name, account.organizationId)}: ${e?.message || e}`
-        errors.push(msg)
-        db.addSyncLog({
-          id: uuid(),
-          accountId,
-          at: new Date().toISOString(),
-          level: 'error',
-          message: msg
-        })
+          const now = new Date().toISOString()
+          const batch: StoredCommit[] = []
+          for (const c of commits) {
+            if (!matchAuthor(account, c.authorName, c.authorEmail)) continue
+            matchedShas.add(c.sha)
+            batch.push({
+              id: uuid(),
+              accountId,
+              repoId: repo.id,
+              repoName: repoLabel,
+              sha: c.sha,
+              shortId: c.shortId,
+              title: c.title,
+              message: c.message,
+              authorName: c.authorName,
+              authorEmail: c.authorEmail,
+              committedAt: c.committedAt || c.authoredAt,
+              webUrl: c.webUrl,
+              syncedAt: now,
+              branches: [branch],
+              ...(c.additions != null ? { additions: c.additions } : {}),
+              ...(c.deletions != null ? { deletions: c.deletions } : {}),
+              ...(c.filesChanged != null ? { filesChanged: c.filesChanged } : {})
+            })
+          }
+
+          repoBatch.push(...batch)
+          db.setSyncState({
+            accountId,
+            repoId: repo.id,
+            branch,
+            lastSyncedAt: now,
+            lookbackDays
+          })
+        } catch (e: any) {
+          const msg = `仓库 ${repoLabel} @ ${branch}: ${e?.message || e}`
+          errors.push(msg)
+          db.addSyncLog({
+            id: uuid(),
+            accountId,
+            at: new Date().toISOString(),
+            level: 'error',
+            message: msg
+          })
+        }
       }
+
+      // GitHub / Codeup 列表常无 stats：对本仓本批缺汇总的提交限并发补拉
+      if (
+        (account.provider === 'github' || account.provider === 'codeup') &&
+        repoBatch.length > 0
+      ) {
+        const onWarn = (message: string) => {
+          db.addSyncLog({
+            id: uuid(),
+            accountId,
+            at: new Date().toISOString(),
+            level: 'warn',
+            message: `${repoLabel}: ${message}`
+          })
+        }
+        try {
+          statsFilled += await fillCommitStats(
+            account,
+            token,
+            repo.id,
+            repoBatch,
+            onWarn
+          )
+        } catch (e: any) {
+          const msg = `${repoLabel}: 补拉 stats 失败: ${e?.message || e}`
+          errors.push(msg)
+          db.addSyncLog({
+            id: uuid(),
+            accountId,
+            at: new Date().toISOString(),
+            level: 'error',
+            message: msg
+          })
+        }
+      }
+
+      newCommits.push(...repoBatch)
     }
 
-    inserted = db.insertCommits(newCommits)
+    const write = db.insertCommits(newCommits)
+    inserted = write.inserted
+    updated = write.updated
     writeDailyExports(accountId, newCommits)
+    fetched = fetchedShas.size
+    matched = matchedShas.size
 
     // 增量同步碰不到的历史提交：按新→旧回填缺 stats 记录
     if (account.provider === 'github' || account.provider === 'codeup') {
@@ -274,7 +313,8 @@ export async function syncAccount(
             onWarn(`回填 stats 失败（repo ${repoId}）: ${e?.message || e}`)
           }
         }
-        db.insertCommits(pending)
+        const backfill = db.insertCommits(pending)
+        updated += backfill.updated
       }
     }
 
@@ -285,6 +325,7 @@ export async function syncAccount(
       level: errors.length || truncated ? 'warn' : 'info',
       message:
         `同步完成：拉取 ${fetched}（匹配作者 ${matched}），新增 ${inserted}` +
+        `${updated ? `，更新 ${updated}` : ''}` +
         `${statsFilled ? `，补全变更统计 ${statsFilled}` : ''}` +
         `${truncated ? `，${truncated} 个仓库触及分页上限` : ''}` +
         `${errors.length ? `，失败 ${errors.length}` : ''}`
@@ -296,7 +337,7 @@ export async function syncAccount(
       // 成就评估失败不阻断同步
     }
 
-    return { accountId, fetched, inserted, errors, truncated }
+    return { accountId, fetched, inserted, updated, errors, truncated }
   } catch (e: any) {
     const msg = e?.message || String(e)
     errors.push(msg)
@@ -307,7 +348,7 @@ export async function syncAccount(
       level: 'error',
       message: msg
     })
-    return { accountId, fetched, inserted, errors }
+    return { accountId, fetched, inserted, updated, errors }
   } finally {
     syncing.delete(accountId)
   }

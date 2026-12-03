@@ -25,8 +25,8 @@ export interface Account {
   defaultBranch: string
   // Empty = sync all visible repos
   watchedRepoIds: string[]
-  // repoId -> branch override
-  repoBranches: Record<string, string>
+  // repoId -> 同步分支列表；缺省/空 = 只同步默认分支
+  repoBranches: Record<string, string[]>
   createdAt: string
   updatedAt: string
 }
@@ -45,7 +45,8 @@ export interface AccountInput {
   authorFilters?: string[]
   defaultBranch?: string
   watchedRepoIds?: string[]
-  repoBranches?: Record<string, string>
+  // 值可为 string（旧）或 string[]
+  repoBranches?: Record<string, string | string[]>
 }
 
 export interface AccountUpdate extends Partial<AccountInput> {
@@ -83,11 +84,15 @@ export interface StoredCommit {
   additions?: number
   deletions?: number
   filesChanged?: number
+  // 展示用：该 sha 曾从哪些同步分支拉到；同 sha 多分支合并，不影响报告去重
+  branches?: string[]
 }
 
 export interface SyncState {
   accountId: string
   repoId: string
+  // 同步分支；旧数据可能缺省（仅匹配该仓默认分支时回退）
+  branch?: string
   lastSyncedAt: string
   lookbackDays?: number
 }
@@ -102,8 +107,11 @@ export interface SyncLog {
 
 export interface SyncResult {
   accountId: string
+  // 跨分支去重后的 sha 数
   fetched: number
   inserted: number
+  // 已有提交被更新（含合并 branches / 补 stats 等）
+  updated?: number
   errors: string[]
   truncated?: number
 }

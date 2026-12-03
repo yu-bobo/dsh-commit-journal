@@ -13,28 +13,40 @@ export const inject = ['tools']
  */
 export function apply(ctx: Context) {
   ensureDataLayout()
-  registerTools(ctx)
+  try {
+    registerTools(ctx)
+  } catch (e: any) {
+    ctx.logger?.error?.(`[commit-journal] registerTools: ${e?.message || e}`)
+  }
 
-  ctx.tools.register(
-    defineTool({
-      name: 'open_activity_heatmap',
-      description: '返回本机 Commit Journal API 基址（侧栏面板数据源）。',
-      parameters: {},
-      output: {
-        schema: { type: 'string' },
-        render: (_a, v) => [{ type: 'text', text: String(v) }]
-      },
-      async execute() {
-        const url = await startUiServer()
-        return JSON.stringify({ url, dataRoot: getDataRoot() }, null, 2)
-      }
-    })
-  )
+  try {
+    ctx.tools.register(
+      defineTool({
+        name: 'open_activity_heatmap',
+        description: '返回本机 Commit Journal API 基址（侧栏面板数据源）。',
+        parameters: {},
+        output: {
+          schema: { type: 'string' },
+          render: (_a, v) => [{ type: 'text', text: String(v) }]
+        },
+        async execute() {
+          const url = await startUiServer()
+          return JSON.stringify({ url, dataRoot: getDataRoot() }, null, 2)
+        }
+      })
+    )
+  } catch (e: any) {
+    ctx.logger?.error?.(`[commit-journal] open_activity_heatmap: ${e?.message || e}`)
+  }
 
   ctx.effect(() => {
-    void startUiServer().catch((e) => {
-      ctx.logger?.warn?.(`[commit-journal] ui server: ${e?.message || e}`)
-    })
+    void startUiServer()
+      .then((url) => {
+        ctx.logger?.info?.(`[commit-journal] ui server ${url}`)
+      })
+      .catch((e) => {
+        ctx.logger?.warn?.(`[commit-journal] ui server: ${e?.message || e}`)
+      })
     try {
       rescheduleAll()
     } catch {

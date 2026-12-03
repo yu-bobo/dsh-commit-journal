@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http'
-import { existsSync, readFileSync } from 'fs'
+import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import {
@@ -16,7 +16,7 @@ import { evaluateAchievements } from '../core/achievements.js'
 import { db } from '../core/db.js'
 import { shortRepoPath } from '../core/repoDisplay.js'
 import { describeSettings, getUiPort, updateSettings } from '../core/settings.js'
-import { getDataRoot } from '../core/paths.js'
+import { getDataRoot, uiListenPath } from '../core/paths.js'
 import { syncAccount } from '../core/sync.js'
 import { getProvider } from '../providers/index.js'
 
@@ -132,6 +132,8 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       sendJson(res, 200, {
         ok: true,
         port: listenPort,
+        listenPort,
+        apiBase: listenPort ? `http://127.0.0.1:${listenPort}` : null,
         dataRoot: getDataRoot()
       })
       return
@@ -267,7 +269,10 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
             lastActivityAt: r.lastActivityAt,
             participating: r.participating,
             watched: account.watchedRepoIds.length === 0 || account.watchedRepoIds.includes(r.id),
-            branchOverride: account.repoBranches[r.id] || ''
+            // 多分支覆盖；空 = 只同步默认分支
+            branches: account.repoBranches[r.id] || [],
+            // 兼容旧面板：单字符串摘要
+            branchOverride: (account.repoBranches[r.id] || [])[0] || ''
           }
         })
       })
@@ -336,11 +341,17 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
       const body = await readJson(req)
       const accountId = String(body.accountId || '')
       if (!getAccount(accountId)) return sendJson(res, 404, { error: '账号不存在' })
-      const account = updateAccount({
-        id: accountId,
-        watchedRepoIds: Array.isArray(body.watchedRepoIds) ? body.watchedRepoIds.map(String) : [],
-        repoBranches: body.repoBranches || {}
-      })
+      // 缺省字段不覆盖：避免只改一项时清空 repoBranches / 关注列表
+      const patch: Parameters<typeof updateAccount>[0] = { id: accountId }
+      if (Array.isArray(body.watchedRepoIds)) {
+        patch.watchedRepoIds = body.watchedRepoIds.map(String)
+      }
+      if (body.repoBranches !== undefined) {
+        patch.repoBranches = body.repoBranches && typeof body.repoBranches === 'object'
+          ? body.repoBranches
+          : {}
+      }
+      const account = updateAccount(patch)
       sendJson(res, 200, {
         ok: true,
         watchedRepoIds: account.watchedRepoIds,
@@ -400,6 +411,7 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
           authorName: commit.authorName,
           committedAt: commit.committedAt,
           webUrl: commit.webUrl,
+          branches: commit.branches || [],
           additions: commit.additions,
           deletions: commit.deletions,
           filesChanged: commit.filesChanged
@@ -468,6 +480,7 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
           authorName: c.authorName,
           sha: c.shortId,
           webUrl: c.webUrl,
+          branches: c.branches || [],
           additions: c.additions,
           deletions: c.deletions,
           filesChanged: c.filesChanged
@@ -532,17 +545,71 @@ export function getHeatmapUrl(): string | null {
   return listenPort ? `http://127.0.0.1:${listenPort}/` : null
 }
 
+function writeBootLog(message: string): void {
+  try {
+    appendFileSync(
+      join(getDataRoot(), 'ui-server.log'),
+      `[${new Date().toISOString()}] ${message}\n`,
+      'utf8'
+    )
+  } catch {
+    // ignore
+  }
+}
+
+function writeListenFile(port: number): void {
+  try {
+    writeFileSync(
+      uiListenPath(),
+      JSON.stringify({
+        listenPort: port,
+        apiBase: `http://127.0.0.1:${port}`,
+        at: new Date().toISOString()
+      }),
+      'utf8'
+    )
+  } catch {
+    // ignore
+  }
+}
+
+function clearListenFile(): void {
+  try {
+    if (existsSync(uiListenPath())) unlinkSync(uiListenPath())
+  } catch {
+    // ignore
+  }
+}
+
 export async function startUiServer(port = getUiPort()): Promise<string> {
   if (server && listenPort) return `http://127.0.0.1:${listenPort}/`
-  server = createServer((req, res) => {
+  const p = port || getUiPort()
+  const s = createServer((req, res) => {
     void handler(req, res)
   })
-  await new Promise<void>((resolve, reject) => {
-    server!.once('error', reject)
-    server!.listen(port, '127.0.0.1', () => resolve())
-  })
-  listenPort = port
-  return `http://127.0.0.1:${port}/`
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onErr = (e: Error) => reject(e)
+      s.once('error', onErr)
+      s.listen(p, '127.0.0.1', () => {
+        s.off('error', onErr)
+        resolve()
+      })
+    })
+  } catch (e) {
+    try {
+      s.close()
+    } catch {
+      // ignore
+    }
+    writeBootLog(`listen ${p} failed: ${(e as Error)?.message || e}`)
+    throw e
+  }
+  server = s
+  listenPort = p
+  writeListenFile(p)
+  writeBootLog(`listening on 127.0.0.1:${p}`)
+  return `http://127.0.0.1:${p}/`
 }
 
 export async function stopUiServer(): Promise<void> {
@@ -550,5 +617,6 @@ export async function stopUiServer(): Promise<void> {
   const s = server
   server = null
   listenPort = null
+  clearListenFile()
   await new Promise<void>((resolve) => s.close(() => resolve()))
 }

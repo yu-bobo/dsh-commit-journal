@@ -4,6 +4,7 @@ import { basename, delimiter, join, relative, resolve, sep } from 'path'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { parseGitDiff } from '../../core/diffParse.js'
+import { mergeLocalBranchRefs } from './branchRefs.js'
 import { gitShowDiffArgs } from './showArgs.js'
 import type { Account, RepoRef } from '../../core/types.js'
 import type {
@@ -284,18 +285,24 @@ export const localGitProvider: VcsProvider = {
     const out = await git(cwd, [
       'for-each-ref',
       '--format=%(refname:short)',
-      'refs/heads'
+      'refs/heads',
+      'refs/remotes'
     ])
-    const names = out
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const unique = Array.from(new Set(names))
-    if (def && !unique.includes(def)) unique.unshift(def)
+    const unique = mergeLocalBranchRefs(
+      out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+      def
+    )
+    const bareDefListed = Boolean(def && unique.includes(def))
     return unique.map(
       (name): BranchInfo => ({
         name,
-        defaultBranch: name === def
+        // 默认分支可能仅以 origin/master 出现
+        defaultBranch: Boolean(
+          def &&
+            (name === def ||
+              (!bareDefListed &&
+                (name === `origin/${def}` || name.endsWith(`/${def}`))))
+        )
       })
     )
   },

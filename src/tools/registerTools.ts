@@ -96,6 +96,16 @@ export function registerTools(ctx: Context): void {
           description: '作者邮箱/姓名过滤'
         },
         defaultBranch: { type: 'string' },
+        watchedRepoIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '关注的仓库 id；空数组表示同步全部可见仓'
+        },
+        repoBranches: {
+          type: 'object',
+          description:
+            '仓库分支覆盖：{ [repoId]: string | string[] }；缺省/空数组 = 只同步该仓默认分支；非空则同步所列全部分支'
+        },
         setActive: { type: 'boolean', description: '设为当前活跃账号' },
         test: { type: 'boolean', description: '保存前测试连接/扫描，默认 true' }
       },
@@ -112,6 +122,14 @@ export function registerTools(ctx: Context): void {
         const localRoots = Array.isArray(args.localRoots)
           ? args.localRoots.map(String)
           : undefined
+        let repoBranches = args.repoBranches
+        if (typeof repoBranches === 'string' && repoBranches.trim()) {
+          try {
+            repoBranches = JSON.parse(repoBranches)
+          } catch {
+            throw new Error('repoBranches 需为对象或 JSON 字符串')
+          }
+        }
         let account
         if (args.id) {
           account = updateAccount({
@@ -126,7 +144,9 @@ export function registerTools(ctx: Context): void {
             localRoots,
             token,
             authorFilters: args.authorFilters,
-            defaultBranch: args.defaultBranch
+            defaultBranch: args.defaultBranch,
+            watchedRepoIds: args.watchedRepoIds,
+            repoBranches
           })
         } else {
           if (mode === 'remote' && !token) throw new Error('远程账号新建必须提供 token')
@@ -144,7 +164,9 @@ export function registerTools(ctx: Context): void {
             localRoots,
             token,
             authorFilters: args.authorFilters || [],
-            defaultBranch: args.defaultBranch
+            defaultBranch: args.defaultBranch,
+            watchedRepoIds: args.watchedRepoIds,
+            repoBranches
           })
         }
         if (args.setActive !== false) setActiveAccountId(account.id)
@@ -197,7 +219,7 @@ export function registerTools(ctx: Context): void {
     defineTool({
       name: 'sync_commits',
       description:
-        '增量同步指定账号的提交到本地缓存。remote=Codeup/GitLab/GitHub API；local=扫描根目录下 git log。可先 upsert_account。',
+        '增量同步指定账号的提交到本地缓存。remote=Codeup/GitLab/GitHub API；local=扫描根目录下 git log。每仓按 repoBranches（可多分支）拉取，入库按 sha 去重。可先 upsert_account。',
       parameters: {
         accountId: { type: 'string' },
         repoIds: { type: 'array', items: { type: 'string' }, description: '可选，限制仓库' }
@@ -250,16 +272,20 @@ export function registerTools(ctx: Context): void {
           args.withCommitsOnly === false
             ? db.listRepos(id)
             : db.listReposWithCommits(id)
+        const account = getAccount(id)!
         return textOut(
           JSON.stringify(
             {
               accountId: id,
+              watchedRepoIds: account.watchedRepoIds,
+              repoBranches: account.repoBranches,
               repos: list.map((r) => ({
                 id: r.id,
                 name: r.name,
                 fullName: r.fullName,
                 webUrl: r.webUrl,
-                defaultBranch: r.defaultBranch
+                defaultBranch: r.defaultBranch,
+                syncBranches: account.repoBranches[r.id] || []
               }))
             },
             null,
@@ -422,6 +448,7 @@ export function registerTools(ctx: Context): void {
                   title: c.title,
                   sha: c.shortId,
                   webUrl: c.webUrl,
+                  branches: c.branches || [],
                   additions: c.additions,
                   deletions: c.deletions,
                   filesChanged: c.filesChanged

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+- Sync: watched repos can sync multiple branches; commits still dedupe by SHA
+- Accounts: `repoBranches` is now `repoId → string[]` (legacy single string still migrates)
+- Sync state: per-branch incremental cursor (`SyncState.branch`); old per-repo rows fall back for the default branch once
+- Commits: store display-only `branches[]`; same SHA merges branch names; commits table / diff meta show them (reports unchanged)
+- Panel: branch column is a multi-select (empty = default branch only); move “reset local commits” to Repos; per-repo reset button on each row
+- Agent: `upsert_account` accepts `watchedRepoIds` / `repoBranches`; `list_repos` returns sync branch overrides
+- UI: short retry when local API is not ready yet; write `ui-server.log` on listen failure; log timestamps use local time
+- Fix: `/api/repos/watch` no longer wipes omitted fields; Repos page resets state on account switch and blocks save until loaded
+- Fix: BranchSelect default aligns with sync (`repo → account → master`); sync stats dedupe SHA across branches; log/toast report updates
+- Fix: local `listBranches` includes remote-tracking refs (remote-only → `origin/foo`)
+- Fix: panel API base probes `/api/health`, `ui-listen.json`, and remembered `listenPort` (custom `uiPort` no longer stuck on 39282)
+
 ## 0.8.0
 
 - Diff: open on-demand commit diffs from the commits list or activity day cards (side-by-side / inline); not persisted locally
