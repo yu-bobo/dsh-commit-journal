@@ -6,6 +6,7 @@
 - Accounts: `repoBranches` is now `repoId → string[]` (legacy single string still migrates)
 - Sync state: per-branch incremental cursor (`SyncState.branch`); old per-repo rows fall back for the default branch once
 - Commits: store display-only `branches[]`; same SHA merges branch names; commits table / diff meta show them (reports unchanged)
+- Activity / Commits: heatmap counts, day drawer, and commits list default to non-merge commits (same `isMergeCommit` as reports); reports still load raw cache then apply settings
 - Panel: branch column is a multi-select (empty = default branch only); move “reset local commits” to Repos; per-repo reset button on each row
 - Agent: `upsert_account` accepts `watchedRepoIds` / `repoBranches`; `list_repos` returns sync branch overrides
 - UI: short retry when local API is not ready yet; write `ui-server.log` on listen failure; log timestamps use local time
