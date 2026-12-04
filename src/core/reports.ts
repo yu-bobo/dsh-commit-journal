@@ -85,11 +85,13 @@ export async function generateReport(
   if (!account) throw new Error('账号不存在')
 
   const { from, to, title, fileName } = rangeFor(req.kind, req.date, req.from, req.to)
+  // 先取原始缓存（含 merge），再按报告设置过滤；出勤对照也依赖原始条数
   const { items } = db.queryCommits({
     accountId: req.accountId,
     from,
     to,
-    limit: 5000
+    limit: 5000,
+    excludeMerge: false
   })
 
   const excludeMerge =

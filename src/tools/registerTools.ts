@@ -299,7 +299,7 @@ export function registerTools(ctx: Context): void {
   ctx.tools.register(
     defineTool({
       name: 'query_commits',
-      description: '按日期/仓库/关键词查询本地已同步的提交。',
+      description: '按日期/仓库/关键词查询本地已同步的非 merge 提交。',
       parameters: {
         accountId: { type: 'string' },
         repoId: { type: 'string' },
@@ -422,7 +422,7 @@ export function registerTools(ctx: Context): void {
     defineTool({
       name: 'get_activity_heatmap',
       description:
-        '获取提交活跃热力图数据：按本地自然日聚合。可指定 year，或不传表示近一年。传 date 时返回该日提交明细。',
+        '获取提交活跃热力图数据：按本地自然日聚合，默认排除 merge 提交。可指定 year，或不传表示近一年。传 date 时返回该日非 merge 提交明细。',
       parameters: {
         accountId: { type: 'string' },
         year: { type: 'number', description: '自然年；省略=近一年' },

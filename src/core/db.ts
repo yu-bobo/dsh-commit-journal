@@ -10,6 +10,7 @@ import type {
   SyncState
 } from './types.js'
 import { mergeBranchLists } from './commitBranches.js'
+import { isMergeCommit } from './reportFilter.js'
 
 export interface RepoRecord extends RepoRef {
   accountId: string
@@ -277,8 +278,13 @@ export const db = {
     keyword?: string
     limit?: number
     offset?: number
+    // 默认排除 merge（与活跃/报告默认一致）；报告出勤等需原始条数时传 false
+    excludeMerge?: boolean
   }): { items: StoredCommit[]; total: number } {
     let items = load().commits.filter((c) => c.accountId === opts.accountId)
+    if (opts.excludeMerge !== false) {
+      items = items.filter((c) => !isMergeCommit(c))
+    }
     if (opts.repoId != null) items = items.filter((c) => c.repoId === opts.repoId)
     if (opts.from) {
       const from = opts.from
@@ -321,7 +327,9 @@ export const db = {
       if (c.accountId !== accountId) continue
       const at = dayjs(c.committedAt)
       if (!at.isValid()) continue
+      // 年份下拉仍按全部提交推算；热力只计非 merge（与报告默认一致）
       yearSet.add(at.year())
+      if (isMergeCommit(c)) continue
       if (at.isBefore(from, 'day') || at.isAfter(to, 'day')) continue
       const key = at.format('YYYY-MM-DD')
       let bucket = byDay.get(key)
@@ -421,7 +429,10 @@ export const db = {
     const key = target.format('YYYY-MM-DD')
     return load()
       .commits.filter(
-        (c) => c.accountId === accountId && dayjs(c.committedAt).format('YYYY-MM-DD') === key
+        (c) =>
+          c.accountId === accountId &&
+          dayjs(c.committedAt).format('YYYY-MM-DD') === key &&
+          !isMergeCommit(c)
       )
       .sort((a, b) => b.committedAt.localeCompare(a.committedAt))
   },
