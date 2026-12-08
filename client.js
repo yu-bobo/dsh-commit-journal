@@ -65,24 +65,33 @@ window.__ModuleLoader__.load({
         const fs = require('fs')
         const os = require('os')
         const path = require('path')
-        const root =
-          (typeof process !== 'undefined' && process.env && process.env.DSH_COMMIT_JOURNAL_HOME) ||
-          path.join(os.homedir(), '.dsh-commit-journal')
-        const listenFile = path.join(root, 'ui-listen.json')
-        if (fs.existsSync(listenFile)) {
-          const j = JSON.parse(fs.readFileSync(listenFile, 'utf8'))
-          if (j && isApiBase(j.apiBase)) return j.apiBase
-          if (j && j.listenPort) {
-            const b = 'http://127.0.0.1:' + j.listenPort
-            if (isApiBase(b)) return b
-          }
+        const env = (typeof process !== 'undefined' && process.env) || {}
+        const dshHome = (env.DSH_HOME && String(env.DSH_HOME).trim()) || path.join(os.homedir(), '.dsh')
+        const roots = []
+        if (env.DSH_COMMIT_JOURNAL_HOME && String(env.DSH_COMMIT_JOURNAL_HOME).trim()) {
+          roots.push(String(env.DSH_COMMIT_JOURNAL_HOME).trim())
+        } else {
+          roots.push(path.join(dshHome, 'commit-journal'))
+          roots.push(path.join(os.homedir(), '.dsh-commit-journal'))
         }
-        const settingsFile = path.join(root, 'settings.json')
-        if (fs.existsSync(settingsFile)) {
-          const j = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
-          if (j && j.uiPort) {
-            const b = 'http://127.0.0.1:' + j.uiPort
-            if (isApiBase(b)) return b
+        for (let ri = 0; ri < roots.length; ri++) {
+          const root = roots[ri]
+          const listenFile = path.join(root, 'ui-listen.json')
+          if (fs.existsSync(listenFile)) {
+            const j = JSON.parse(fs.readFileSync(listenFile, 'utf8'))
+            if (j && isApiBase(j.apiBase)) return j.apiBase
+            if (j && j.listenPort) {
+              const b = 'http://127.0.0.1:' + j.listenPort
+              if (isApiBase(b)) return b
+            }
+          }
+          const settingsFile = path.join(root, 'settings.json')
+          if (fs.existsSync(settingsFile)) {
+            const j = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+            if (j && j.uiPort) {
+              const b = 'http://127.0.0.1:' + j.uiPort
+              if (isApiBase(b)) return b
+            }
           }
         }
       } catch { /* 浏览器或无 fs */ }
@@ -241,7 +250,8 @@ window.__ModuleLoader__.load({
         lookbackHint:
           'Used on first sync, after reset, and once after you raise the window (backfills that range).\nOtherwise sync stays incremental from the last run.',
         exportsPath: 'Exports folder',
-        exportsPathHint: 'Markdown from sync / period reports.\nLeave empty for ~/.dsh-commit-journal/exports',
+        exportsPathHint: 'Markdown from sync / period reports.\nLeave empty for ~/.dsh/commit-journal/exports',
+        openExportsFolder: 'Open folder',
         authorAliases: 'Author aliases (report)',
         authorAliasesHint:
           'Comma-separated name/email substrings. When set, period reports keep only matching authors.\nLeave empty to keep all (after other filters).',
@@ -450,7 +460,8 @@ window.__ModuleLoader__.load({
         lookbackHint:
           '用于首次同步、重置记录后，以及调大该值后的下一次同步（按新窗口回填一次）。\n其余时间按上次同步时间增量拉取。',
         exportsPath: '导出目录',
-        exportsPathHint: '同步按日落盘与周期报告的 Markdown 目录。\n留空默认 ~/.dsh-commit-journal/exports',
+        exportsPathHint: '同步按日落盘与周期报告的 Markdown 目录。\n留空默认 ~/.dsh/commit-journal/exports',
+        openExportsFolder: '打开文件夹',
         authorAliases: '作者别名（报告）',
         authorAliasesHint:
           '逗号分隔的姓名/邮箱子串。填写后，周期报告只保留匹配作者的提交。\n留空则不过滤（仍应用其它排除规则）。',
@@ -999,6 +1010,15 @@ window.__ModuleLoader__.load({
         vertical-align: middle;
       }
       .dsh-cj-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+      .dsh-cj-field-with-action {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .dsh-cj-field-with-action .dsh-cj-input {
+        flex: 1;
+        min-width: 0;
+      }
       .dsh-cj-account-form {
         width: min(640px, calc(100vw - 48px));
         max-width: 100%;
@@ -2939,6 +2959,23 @@ window.__ModuleLoader__.load({
       },
         h('path', {
           d: 'M8.7 1.2a.8.8 0 0 0-1.4 0l-.3 1a5 5 0 0 0-1.2.7l-1-.4a.8.8 0 0 0-1 .9l.2 1.1a5 5 0 0 0-.7 1.2l-1.1.2a.8.8 0 0 0 0 1.5l1.1.3c.1.4.3.8.6 1.2l-.4 1a.8.8 0 0 0 .9 1.1l1.1-.2c.4.3.8.5 1.2.6l.2 1.1a.8.8 0 0 0 1.5 0l.3-1.1c.4-.1.8-.3 1.2-.6l1 .2a.8.8 0 0 0 1-1l-.3-1c.3-.4.5-.8.6-1.2l1.1-.3a.8.8 0 0 0 0-1.5l-1.1-.2a5 5 0 0 0-.7-1.2l.3-1.1a.8.8 0 0 0-1-.9l-1 .4a5 5 0 0 0-1.2-.7l-.3-1zM8 10a2 2 0 1 1 0-4 2 2 0 0 1 0 4z'
+        })
+      )
+    }
+
+    /**
+     * 打开文件夹图标
+     */
+    function FolderOpenGlyph(props) {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true, ...props
+      },
+        h('path', {
+          d: 'M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2c.3 0 .6.1.8.4L8 4h5a1.5 1.5 0 0 1 1.5 1.5V6H3.2L1.7 12.2A1.5 1.5 0 0 1 1.5 12V3.5z'
+        }),
+        h('path', {
+          d: 'M3.4 7h11.1c.7 0 1.2.7 1 1.3l-1.3 4.2A1.5 1.5 0 0 1 12.8 13.5H2.7c-.7 0-1.2-.7-1-1.3L3.4 7z',
+          opacity: 0.85
         })
       )
     }
@@ -4938,6 +4975,17 @@ window.__ModuleLoader__.load({
         finally { setBusy(false) }
       }
 
+      const onOpenExports = async () => {
+        setBusy(true)
+        try {
+          await api('/api/exports/open', {
+            method: 'POST',
+            body: JSON.stringify({ path: String(form.exportsPath || '').trim() || undefined })
+          })
+        } catch (e) { notify(e.message || String(e), 'error') }
+        finally { setBusy(false) }
+      }
+
       const body = h('div', { className: 'dsh-cj-settings-form' },
         h('div', { className: 'dsh-cj-field' },
           h(FieldLabel, { hint: t('syncIntervalHint') }, t('syncInterval')),
@@ -4958,11 +5006,21 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'dsh-cj-field' },
           h(FieldLabel, { hint: t('exportsPathHint') }, t('exportsPath')),
-          h(FieldInput, {
-            value: form.exportsPath,
-            placeholder: '~/.dsh-commit-journal/exports',
-            onChange: (e) => setForm({ ...form, exportsPath: e.target.value })
-          })
+          h('div', { className: 'dsh-cj-field-with-action' },
+            h(FieldInput, {
+              value: form.exportsPath,
+              placeholder: '~/.dsh/commit-journal/exports',
+              onChange: (e) => setForm({ ...form, exportsPath: e.target.value })
+            }),
+            h(Btn, {
+              className: 'dsh-cj-btn-icon',
+              disabled: busy,
+              title: t('openExportsFolder'),
+              'aria-label': t('openExportsFolder'),
+              icon: h(FolderOpenGlyph),
+              onClick: onOpenExports
+            })
+          )
         ),
         h('div', { className: 'dsh-cj-field' },
           h(FieldLabel, { hint: t('authorAliasesHint') }, t('authorAliases')),

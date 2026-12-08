@@ -1,14 +1,17 @@
 import { existsSync, mkdirSync } from 'fs'
-import { homedir } from 'os'
 import { join } from 'path'
+import { ensureDataRoot } from './dataRoot.js'
 import { getExportsPathSetting } from './settings.js'
 
+export {
+  legacyDataRoot,
+  migrateLegacyDataRoot,
+  resolveDefaultDataRoot,
+  resolveDshHome
+} from './dataRoot.js'
+
 export function getDataRoot(): string {
-  const root = process.env.DSH_COMMIT_JOURNAL_HOME?.trim()
-    || join(homedir(), '.dsh-commit-journal')
-  mkdirSync(root, { recursive: true })
-  mkdirSync(join(root, 'secrets'), { recursive: true })
-  return root
+  return ensureDataRoot()
 }
 
 export function defaultExportsDir(): string {

@@ -11,7 +11,7 @@
 | 数据源 | 该账号已同步入库的全部提交；**不排除** merge |
 | 时区 | 与活跃热力图一致：按本机本地时区解析 `committedAt` |
 | 解锁 | 只升不降；首次达标写入 `unlockedAt`（回溯用首次达标提交时间） |
-| 持久化 | `~/.dsh-commit-journal/achievements.json` |
+| 持久化 | `~/.dsh/commit-journal/achievements.json` |
 | 触发 | 同步成功后自动评估；打开成就弹窗 / `GET /api/achievements` / Agent `get_achievements` 也会评估 |
 | 删账号 | 清除该账号解锁记录 |
 | 清空提交 | **不**撤销已解锁成就 |

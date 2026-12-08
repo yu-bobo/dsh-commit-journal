@@ -15,8 +15,9 @@ import {
 import { evaluateAchievements } from '../core/achievements.js'
 import { db } from '../core/db.js'
 import { shortRepoPath } from '../core/repoDisplay.js'
+import { openPathInFileManager } from '../core/openPath.js'
 import { describeSettings, getUiPort, updateSettings } from '../core/settings.js'
-import { getDataRoot, uiListenPath } from '../core/paths.js'
+import { exportsDir, getDataRoot, uiListenPath } from '../core/paths.js'
 import { syncAccount } from '../core/sync.js'
 import { getProvider } from '../providers/index.js'
 
@@ -544,6 +545,16 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
         reportGroupBy: body.reportGroupBy
       })
       sendJson(res, 200, { ok: true, settings: describeSettings(), saved: next })
+      return
+    }
+
+    // 打开导出目录（系统文件管理器）
+    if (method === 'POST' && url.pathname === '/api/exports/open') {
+      const body = await readJson(req).catch(() => ({} as Record<string, unknown>))
+      const custom = String((body as any)?.path || '').trim()
+      const dir = custom || exportsDir()
+      const opened = openPathInFileManager(dir)
+      sendJson(res, 200, { ok: true, path: opened })
       return
     }
 

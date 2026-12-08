@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Data root: default `~/.dsh/commit-journal` (honors `DSH_HOME`); auto-migrate from `~/.dsh-commit-journal` when the new path is empty; `DSH_COMMIT_JOURNAL_HOME` still overrides
+- Panel: Settings → Exports folder has an “Open folder” action (`POST /api/exports/open`)
+
 ## 0.9.1
 
 - Reports / Agent: `query_commits` and `get_period_report` accept `accountIds` (merge caches, dedupe by sha; multi-account exports go to `_merged/`)

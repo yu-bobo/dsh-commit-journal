@@ -169,7 +169,7 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 ## 数据目录
 
 ```text
-~/.dsh-commit-journal/   # 可用环境变量 DSH_COMMIT_JOURNAL_HOME 覆盖
+~/.dsh/commit-journal/   # 随 DSH_HOME；也可用 DSH_COMMIT_JOURNAL_HOME 覆盖
   accounts.json
   settings.json
   secrets/*.bin          # 仅 remote 账号
@@ -178,6 +178,8 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
   holiday-cache/
   exports/
 ```
+
+首次启动若仍只有旧目录 `~/.dsh-commit-journal`，会自动迁到上述路径。
 
 ## 路线图
 
