@@ -70,7 +70,7 @@
     "prepare": "npm run build",
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --experimental-strip-types --test test/diffParse.test.ts test/gitShowArgs.test.ts test/resolveSyncBranches.test.ts test/commitBranches.test.ts test/localBranchRefs.test.ts test/commitDedupe.test.ts test/reportFilterAliases.test.ts test/resolveAccountIds.test.ts test/paths.test.ts",
+    "test": "node --experimental-strip-types --test test/diffParse.test.ts test/gitShowArgs.test.ts test/resolveSyncBranches.test.ts test/commitBranches.test.ts test/localBranchRefs.test.ts test/commitDedupe.test.ts test/reportFilterAliases.test.ts test/resolveAccountIds.test.ts test/paths.test.ts test/migrateAccountExports.test.ts",
     "dev": "tsdown --watch"
   },
   "dependencies": {

@@ -177,6 +177,8 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
   achievements.json      # 成就解锁（按账号）
   holiday-cache/
   exports/
+    accounts/<accountId>/YYYY-MM-DD.md   # 同步按日落盘
+    reports/<accountId| _merged>/…       # 周期报告
 ```
 
 首次启动若仍只有旧目录 `~/.dsh-commit-journal`，会自动迁到上述路径。

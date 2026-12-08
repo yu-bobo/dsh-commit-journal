@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { v4 as uuid } from 'uuid'
 import type { Account, StoredCommit, SyncResult } from './types.js'
@@ -9,7 +9,7 @@ import { getAccount, getAccountToken, listAccounts } from './accounts.js'
 import { resolveSyncBranches } from './repoBranches.js'
 import { evaluateAchievements } from './achievements.js'
 import { db } from './db.js'
-import { exportsDir } from './paths.js'
+import { accountExportsDir } from './paths.js'
 import { getSyncIntervalMinutes, getSyncLookbackDays } from './settings.js'
 import { getProvider } from '../providers/index.js'
 import { enrichCodeupCommitStats } from '../providers/codeup/index.js'
@@ -56,7 +56,7 @@ function matchAuthor(account: Account, name: string, email: string): boolean {
 
 function writeDailyExports(accountId: string, commits: StoredCommit[]): void {
   if (!commits.length) return
-  const root = exportsDir()
+  const dir = accountExportsDir(accountId)
   const byDay = new Map<string, StoredCommit[]>()
   for (const c of commits) {
     const day = c.committedAt.slice(0, 10)
@@ -64,8 +64,6 @@ function writeDailyExports(accountId: string, commits: StoredCommit[]): void {
     byDay.get(day)!.push(c)
   }
   for (const [day, list] of byDay) {
-    const dir = join(root, accountId)
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     const path = join(dir, `${day}.md`)
     const existing = existsSync(path)
       ? readFileSync(path, 'utf8')

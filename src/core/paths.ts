@@ -1,6 +1,10 @@
 import { existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { ensureDataRoot } from './dataRoot.js'
+import {
+  ACCOUNT_EXPORTS_SUBDIR,
+  migrateAccountExportDirs
+} from './exportLayout.js'
 import { getExportsPathSetting } from './settings.js'
 
 export {
@@ -9,6 +13,8 @@ export {
   resolveDefaultDataRoot,
   resolveDshHome
 } from './dataRoot.js'
+
+export { migrateAccountExportDirs } from './exportLayout.js'
 
 export function getDataRoot(): string {
   return ensureDataRoot()
@@ -22,8 +28,19 @@ export function exportsDir(): string {
   const custom = getExportsPathSetting()
   const root = custom || defaultExportsDir()
   mkdirSync(root, { recursive: true })
+  migrateAccountExportDirs(root)
+  mkdirSync(join(root, ACCOUNT_EXPORTS_SUBDIR), { recursive: true })
   mkdirSync(join(root, 'reports'), { recursive: true })
   return root
+}
+
+/**
+ * 同步按日导出目录：exports/accounts/<accountId>/
+ */
+export function accountExportsDir(accountId: string): string {
+  const dir = join(exportsDir(), ACCOUNT_EXPORTS_SUBDIR, accountId)
+  mkdirSync(dir, { recursive: true })
+  return dir
 }
 
 export function reportsDir(): string {

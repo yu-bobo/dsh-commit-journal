@@ -4,6 +4,7 @@
 
 - Data root: default `~/.dsh/commit-journal` (honors `DSH_HOME`); auto-migrate from `~/.dsh-commit-journal` when the new path is empty; `DSH_COMMIT_JOURNAL_HOME` still overrides
 - Panel: Settings → Exports folder has an “Open folder” action (`POST /api/exports/open`)
+- Exports: daily sync markdown moves under `exports/accounts/<accountId>/` (auto-migrate from old top-level uuid folders); `reports/` unchanged
 
 ## 0.9.1
 
