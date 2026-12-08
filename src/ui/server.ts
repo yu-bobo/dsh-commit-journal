@@ -373,12 +373,23 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
     // --- commits ---
     if (method === 'GET' && url.pathname === '/api/commits') {
-      const accountId = url.searchParams.get('accountId') || getActiveAccountId() || ''
-      if (!accountId) return sendJson(res, 400, { error: 'accountId required' })
+      const accountIdsRaw = (url.searchParams.get('accountIds') || '').trim()
+      const accountIds = accountIdsRaw
+        ? accountIdsRaw
+            .split(/[,，]/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : []
+      const accountId =
+        accountIds[0] || url.searchParams.get('accountId') || getActiveAccountId() || ''
+      if (!accountId && accountIds.length === 0) {
+        return sendJson(res, 400, { error: 'accountId required' })
+      }
       const limit = Number(url.searchParams.get('limit') || 20)
       const offset = Number(url.searchParams.get('offset') || 0)
       const result = db.queryCommits({
-        accountId,
+        accountId: accountIds.length ? undefined : accountId,
+        accountIds: accountIds.length ? accountIds : undefined,
         repoId: url.searchParams.get('repoId') || undefined,
         from: url.searchParams.get('from') || undefined,
         to: url.searchParams.get('to') || undefined,
@@ -529,6 +540,7 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
         reportExcludeMerge: body.reportExcludeMerge,
         reportExcludeTypes: body.reportExcludeTypes,
         reportExcludeAuthors: body.reportExcludeAuthors,
+        reportAuthorAliases: body.reportAuthorAliases,
         reportGroupBy: body.reportGroupBy
       })
       sendJson(res, 200, { ok: true, settings: describeSettings(), saved: next })

@@ -10,6 +10,7 @@ import type {
   SyncState
 } from './types.js'
 import { mergeBranchLists } from './commitBranches.js'
+import { dedupeCommitsBySha } from './commitDedupe.js'
 import { isMergeCommit } from './reportFilter.js'
 
 export interface RepoRecord extends RepoRef {
@@ -271,7 +272,9 @@ export const db = {
   },
 
   queryCommits(opts: {
-    accountId: string
+    accountId?: string
+    // 多账号查询；有值时优先于 accountId
+    accountIds?: string[]
     repoId?: string
     from?: string
     to?: string
@@ -281,7 +284,14 @@ export const db = {
     // 默认排除 merge（与活跃/报告默认一致）；报告出勤等需原始条数时传 false
     excludeMerge?: boolean
   }): { items: StoredCommit[]; total: number } {
-    let items = load().commits.filter((c) => c.accountId === opts.accountId)
+    const idList =
+      opts.accountIds && opts.accountIds.length > 0
+        ? [...new Set(opts.accountIds.map(String))]
+        : opts.accountId
+          ? [opts.accountId]
+          : []
+    const idSet = new Set(idList)
+    let items = load().commits.filter((c) => idSet.has(c.accountId))
     if (opts.excludeMerge !== false) {
       items = items.filter((c) => !isMergeCommit(c))
     }
@@ -307,6 +317,7 @@ export const db = {
       )
     }
     items.sort((a, b) => b.committedAt.localeCompare(a.committedAt))
+    items = dedupeCommitsBySha(items)
     const total = items.length
     const offset = opts.offset ?? 0
     const limit = opts.limit ?? 200

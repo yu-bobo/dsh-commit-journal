@@ -18,6 +18,7 @@ const defaults: AppSettings = {
   reportExcludeMerge: DEFAULT_REPORT_EXCLUDE_MERGE,
   reportExcludeTypes: [],
   reportExcludeAuthors: [],
+  reportAuthorAliases: [],
   reportGroupBy: DEFAULT_REPORT_GROUP_BY
 }
 
@@ -45,21 +46,31 @@ function normalizeStringList(value: unknown): string[] {
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
-  const next = { ...load(), ...patch }
+  // 省略 undefined，避免面板只改同步项时清空报告列表设置
+  const cleaned: Partial<AppSettings> = {}
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) {
+      ;(cleaned as Record<string, unknown>)[key] = value
+    }
+  }
+  const next = { ...load(), ...cleaned }
   if (next.syncIntervalMinutes < 5) next.syncIntervalMinutes = 5
   if (next.syncLookbackDays < 1) next.syncLookbackDays = 1
   if (next.uiPort < 1024 || next.uiPort > 65535) next.uiPort = DEFAULT_UI_PORT
-  if (patch.reportExcludeMerge !== undefined) {
-    next.reportExcludeMerge = Boolean(patch.reportExcludeMerge)
+  if (cleaned.reportExcludeMerge !== undefined) {
+    next.reportExcludeMerge = Boolean(cleaned.reportExcludeMerge)
   }
-  if (patch.reportExcludeTypes !== undefined) {
-    next.reportExcludeTypes = normalizeStringList(patch.reportExcludeTypes)
+  if (cleaned.reportExcludeTypes !== undefined) {
+    next.reportExcludeTypes = normalizeStringList(cleaned.reportExcludeTypes)
   }
-  if (patch.reportExcludeAuthors !== undefined) {
-    next.reportExcludeAuthors = normalizeStringList(patch.reportExcludeAuthors)
+  if (cleaned.reportExcludeAuthors !== undefined) {
+    next.reportExcludeAuthors = normalizeStringList(cleaned.reportExcludeAuthors)
   }
-  if (patch.reportGroupBy !== undefined) {
-    next.reportGroupBy = normalizeGroupBy(patch.reportGroupBy)
+  if (cleaned.reportAuthorAliases !== undefined) {
+    next.reportAuthorAliases = normalizeStringList(cleaned.reportAuthorAliases)
+  }
+  if (cleaned.reportGroupBy !== undefined) {
+    next.reportGroupBy = normalizeGroupBy(cleaned.reportGroupBy)
   }
   save(next)
   return next
@@ -99,6 +110,10 @@ export function getReportExcludeAuthors(): string[] {
   return normalizeStringList(load().reportExcludeAuthors)
 }
 
+export function getReportAuthorAliases(): string[] {
+  return normalizeStringList(load().reportAuthorAliases)
+}
+
 export function getReportGroupBy(): ReportGroupBy {
   return normalizeGroupBy(load().reportGroupBy)
 }
@@ -110,6 +125,7 @@ export function describeSettings(): Record<string, unknown> {
     reportExcludeMerge: getReportExcludeMerge(),
     reportExcludeTypes: getReportExcludeTypes(),
     reportExcludeAuthors: getReportExcludeAuthors(),
+    reportAuthorAliases: getReportAuthorAliases(),
     reportGroupBy: getReportGroupBy(),
     resolvedExportsPath: s.exportsPath?.trim() || defaultExportsDir(),
     defaultExportsPath: defaultExportsDir()

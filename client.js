@@ -242,6 +242,10 @@ window.__ModuleLoader__.load({
           'Used on first sync, after reset, and once after you raise the window (backfills that range).\nOtherwise sync stays incremental from the last run.',
         exportsPath: 'Exports folder',
         exportsPathHint: 'Markdown from sync / period reports.\nLeave empty for ~/.dsh-commit-journal/exports',
+        authorAliases: 'Author aliases (report)',
+        authorAliasesHint:
+          'Comma-separated name/email substrings. When set, period reports keep only matching authors.\nLeave empty to keep all (after other filters).',
+        authorAliasesPh: 'you@work.com, you@personal.com',
         recentYear: 'Past year',
         totalCommits: 'Commits',
         activeDays: 'Active days',
@@ -447,6 +451,10 @@ window.__ModuleLoader__.load({
           '用于首次同步、重置记录后，以及调大该值后的下一次同步（按新窗口回填一次）。\n其余时间按上次同步时间增量拉取。',
         exportsPath: '导出目录',
         exportsPathHint: '同步按日落盘与周期报告的 Markdown 目录。\n留空默认 ~/.dsh-commit-journal/exports',
+        authorAliases: '作者别名（报告）',
+        authorAliasesHint:
+          '逗号分隔的姓名/邮箱子串。填写后，周期报告只保留匹配作者的提交。\n留空则不过滤（仍应用其它排除规则）。',
+        authorAliasesPh: 'you@work.com, you@personal.com',
         recentYear: '近一年',
         totalCommits: '提交总数',
         activeDays: '活跃天数',
@@ -4888,7 +4896,8 @@ window.__ModuleLoader__.load({
       const [form, setForm] = useState({
         syncIntervalMinutes: 30,
         syncLookbackDays: 90,
-        exportsPath: ''
+        exportsPath: '',
+        reportAuthorAliases: ''
       })
 
       useEffect(() => {
@@ -4901,7 +4910,8 @@ window.__ModuleLoader__.load({
           setForm({
             syncIntervalMinutes: s.syncIntervalMinutes,
             syncLookbackDays: s.syncLookbackDays,
-            exportsPath: s.exportsPath || ''
+            exportsPath: s.exportsPath || '',
+            reportAuthorAliases: (s.reportAuthorAliases || []).join(', ')
           })
         }).catch((e) => {
           if (!cancelled) notify(e.message || String(e), 'error')
@@ -4912,7 +4922,16 @@ window.__ModuleLoader__.load({
       const onSave = async () => {
         setBusy(true)
         try {
-          await api('/api/settings', { method: 'PUT', body: JSON.stringify(form) })
+          const body = {
+            syncIntervalMinutes: form.syncIntervalMinutes,
+            syncLookbackDays: form.syncLookbackDays,
+            exportsPath: form.exportsPath,
+            reportAuthorAliases: String(form.reportAuthorAliases || '')
+              .split(/[,，]/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          }
+          await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) })
           notify(t('saveOk'), 'success')
           onClose()
         } catch (e) { notify(e.message || String(e), 'error') }
@@ -4943,6 +4962,14 @@ window.__ModuleLoader__.load({
             value: form.exportsPath,
             placeholder: '~/.dsh-commit-journal/exports',
             onChange: (e) => setForm({ ...form, exportsPath: e.target.value })
+          })
+        ),
+        h('div', { className: 'dsh-cj-field' },
+          h(FieldLabel, { hint: t('authorAliasesHint') }, t('authorAliases')),
+          h(FieldInput, {
+            value: form.reportAuthorAliases,
+            placeholder: t('authorAliasesPh'),
+            onChange: (e) => setForm({ ...form, reportAuthorAliases: e.target.value })
           })
         )
       )

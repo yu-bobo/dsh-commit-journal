@@ -1,4 +1,5 @@
 import type { StoredCommit } from './types.js'
+import { authorMatchesAny } from './authorMatch.js'
 import { commitTitleLine } from './commitText.js'
 import { extractCommitType } from './commitParse.js'
 
@@ -9,7 +10,9 @@ export interface ReportFilterOptions {
   excludeMerge?: boolean
   // 小写 type 黑名单，默认空
   excludeTypes?: string[]
-  // 作者名/邮箱子串（小写比较），默认空
+  // 作者名/邮箱子串白名单（小写比较）；非空时只保留匹配项
+  includeAuthors?: string[]
+  // 作者名/邮箱子串黑名单（小写比较），默认空
   excludeAuthors?: string[]
 }
 
@@ -45,6 +48,9 @@ export function filterReportCommits(
 ): ReportFilterResult {
   const excludeMerge = opts.excludeMerge !== false
   const excludeTypes = (opts.excludeTypes || []).map((t) => t.trim().toLowerCase()).filter(Boolean)
+  const includeAuthors = (opts.includeAuthors || [])
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean)
   const excludeAuthors = (opts.excludeAuthors || [])
     .map((a) => a.trim().toLowerCase())
     .filter(Boolean)
@@ -65,12 +71,20 @@ export function filterReportCommits(
         continue
       }
     }
-    if (excludeAuthors.length > 0) {
-      const hay = `${c.authorName} ${c.authorEmail}`.toLowerCase()
-      if (excludeAuthors.some((a) => hay.includes(a))) {
-        excluded.author++
-        continue
-      }
+    // 先白名单（作者别名），再黑名单
+    if (
+      includeAuthors.length > 0 &&
+      !authorMatchesAny(c.authorName, c.authorEmail, includeAuthors)
+    ) {
+      excluded.author++
+      continue
+    }
+    if (
+      excludeAuthors.length > 0 &&
+      authorMatchesAny(c.authorName, c.authorEmail, excludeAuthors)
+    ) {
+      excluded.author++
+      continue
     }
     kept.push(c)
   }

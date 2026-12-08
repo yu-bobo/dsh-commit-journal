@@ -14,6 +14,7 @@ import {
   buildReportHeader
 } from './reportMarkdown.js'
 import {
+  getReportAuthorAliases,
   getReportExcludeAuthors,
   getReportExcludeMerge,
   getReportExcludeTypes,
@@ -41,6 +42,26 @@ function sectionTitleFor(groupBy: ReportGroupBy): string {
   if (groupBy === 'flat') return '## 提交列表'
   if (groupBy === 'ticket') return '## 工作单元'
   return '## 按仓库'
+}
+
+function resolveReportAccountIds(req: ReportRequest): string[] {
+  const raw =
+    req.accountIds && req.accountIds.length > 0 ? req.accountIds : [req.accountId]
+  const ids = [...new Set(raw.map(String).filter(Boolean))]
+  if (!ids.length) throw new Error('账号不存在')
+  for (const id of ids) {
+    if (!getAccount(id)) throw new Error(`账号不存在：${id}`)
+  }
+  return ids
+}
+
+/**
+ * 报告页头用的账号名：两个以内用 + 连接，更多则「A 等 N 个账号」
+ */
+export function formatReportAccountNames(accountIds: string[]): string {
+  const names = accountIds.map((id) => getAccount(id)?.name || id)
+  if (names.length <= 2) return names.join(' + ')
+  return `${names[0]} 等 ${names.length} 个账号`
 }
 
 function buildTemplateMarkdown(opts: {
@@ -81,13 +102,13 @@ export async function generateReport(
   req: ReportRequest,
   exportFile = true
 ): Promise<ReportResult> {
-  const account = getAccount(req.accountId)
-  if (!account) throw new Error('账号不存在')
+  const accountIds = resolveReportAccountIds(req)
+  const accountName = formatReportAccountNames(accountIds)
 
   const { from, to, title, fileName } = rangeFor(req.kind, req.date, req.from, req.to)
   // 先取原始缓存（含 merge），再按报告设置过滤；出勤对照也依赖原始条数
   const { items } = db.queryCommits({
-    accountId: req.accountId,
+    accountIds,
     from,
     to,
     limit: 5000,
@@ -99,6 +120,7 @@ export async function generateReport(
   const filtered = filterReportCommits(items, {
     excludeMerge,
     excludeTypes: getReportExcludeTypes(),
+    includeAuthors: getReportAuthorAliases(),
     excludeAuthors: getReportExcludeAuthors()
   })
 
@@ -122,7 +144,7 @@ export async function generateReport(
 
   const markdown = buildTemplateMarkdown({
     title,
-    accountName: account.name,
+    accountName,
     kept: filtered.kept,
     rawCount: filtered.rawCount,
     excluded: filtered.excluded,
@@ -133,7 +155,8 @@ export async function generateReport(
 
   let filePath: string | undefined
   if (exportFile) {
-    const dir = join(reportsDir(), req.accountId)
+    const dirName = accountIds.length > 1 ? '_merged' : accountIds[0]
+    const dir = join(reportsDir(), dirName)
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     filePath = join(dir, fileName)
     writeFileSync(filePath, markdown, 'utf8')

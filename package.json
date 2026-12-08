@@ -1,6 +1,6 @@
 {
   "name": "dsh-commit-journal",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "DeepSeek Harness plugin: sync commits via Codeup / GitLab / GitHub (or local git root scan), multi-branch watch, browse history and heatmaps, open on-demand commit diffs, unlock achievements, and build day/week/month reports.",
   "type": "module",
   "license": "MIT",
@@ -70,7 +70,7 @@
     "prepare": "npm run build",
     "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --experimental-strip-types --test test/diffParse.test.ts test/gitShowArgs.test.ts test/resolveSyncBranches.test.ts test/commitBranches.test.ts test/localBranchRefs.test.ts",
+    "test": "node --experimental-strip-types --test test/diffParse.test.ts test/gitShowArgs.test.ts test/resolveSyncBranches.test.ts test/commitBranches.test.ts test/localBranchRefs.test.ts test/commitDedupe.test.ts test/reportFilterAliases.test.ts test/resolveAccountIds.test.ts",
     "dev": "tsdown --watch"
   },
   "dependencies": {

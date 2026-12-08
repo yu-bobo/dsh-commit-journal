@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+- Reports / Agent: `query_commits` and `get_period_report` accept `accountIds` (merge caches, dedupe by sha; multi-account exports go to `_merged/`)
+- Settings: `reportAuthorAliases` whitelist for period reports (panel + `update_journal_settings`); applied before `reportExcludeAuthors`
+- API: `GET /api/commits?accountIds=id1,id2`
+- Docs: drop unused roadmap items (sidebar report page, MR/PR narrative unit, activity week-over-week)
+
 ## 0.9.0
 
 - Sync: watched repos can sync multiple branches; commits still dedupe by SHA

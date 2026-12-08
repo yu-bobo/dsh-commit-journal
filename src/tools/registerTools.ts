@@ -10,7 +10,7 @@ import {
 import { db } from '../core/db.js'
 import { describeSettings, updateSettings } from '../core/settings.js'
 import { evaluateAchievements } from '../core/achievements.js'
-import { generateReport } from '../core/reports.js'
+import { formatReportAccountNames, generateReport } from '../core/reports.js'
 import { syncAccount } from '../core/sync.js'
 import { getDataRoot } from '../core/paths.js'
 import { getProvider } from '../providers/index.js'
@@ -18,7 +18,12 @@ import {
   buildCommitDetailsMarkdown,
   buildCommitSubjectListMarkdown
 } from '../core/reportMarkdown.js'
-import { accountSummary, getAccount, resolveAccountId } from './resolveAccount.js'
+import {
+  accountSummary,
+  getAccount,
+  resolveAccountId,
+  resolveAccountIds
+} from './resolveAccount.js'
 import type { ReportGroupBy, ReportKind } from '../core/types.js'
 import dayjs from 'dayjs'
 
@@ -299,9 +304,15 @@ export function registerTools(ctx: Context): void {
   ctx.tools.register(
     defineTool({
       name: 'query_commits',
-      description: '按日期/仓库/关键词查询本地已同步的非 merge 提交。',
+      description:
+        '按日期/仓库/关键词查询本地已同步的非 merge 提交。多账号时先 list_accounts，再传 accountIds（按 sha 去重）。',
       parameters: {
         accountId: { type: 'string' },
+        accountIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '多账号合成查询；优先于 accountId'
+        },
         repoId: { type: 'string' },
         from: { type: 'string', description: 'YYYY-MM-DD 或 ISO' },
         to: { type: 'string', description: 'YYYY-MM-DD 或 ISO' },
@@ -314,10 +325,9 @@ export function registerTools(ctx: Context): void {
         render: (_a, v) => [{ type: 'text', text: String(v) }]
       },
       async execute(args: Record<string, any>) {
-        const id = resolveAccountId(args.accountId)
-        const account = getAccount(id)!
+        const ids = resolveAccountIds(args.accountId, args.accountIds)
         const { items, total } = db.queryCommits({
-          accountId: id,
+          accountIds: ids,
           repoId: args.repoId,
           from: args.from,
           to: args.to,
@@ -330,7 +340,7 @@ export function registerTools(ctx: Context): void {
         const header = [
           `# 提交查询结果`,
           '',
-          `- 账号：${account.name}`,
+          `- 账号：${formatReportAccountNames(ids)}`,
           `- 返回：${items.length} / 共 ${total} 条`,
           `- 生成时间：${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
           '',
@@ -345,9 +355,14 @@ export function registerTools(ctx: Context): void {
     defineTool({
       name: 'get_period_report',
       description:
-        '按日/周/月/自定义区间生成报告 Markdown 材料。默认按仓库分组、排除 merge；周/月含法定工作日出勤对照。groupBy=ticket 时按工单归组（无工单仍按仓库）。',
+        '按日/周/月/自定义区间生成报告 Markdown 材料。默认按仓库分组、排除 merge；周/月含法定工作日出勤对照。groupBy=ticket 时按工单归组（无工单仍按仓库）。多账号周报先 list_accounts，再传 accountIds。',
       parameters: {
         accountId: { type: 'string' },
+        accountIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '多账号合成一份报告；优先于 accountId'
+        },
         kind: {
           type: 'string',
           required: true,
@@ -375,11 +390,12 @@ export function registerTools(ctx: Context): void {
         render: (_a, v) => [{ type: 'text', text: String(v) }]
       },
       async execute(args: Record<string, any>) {
-        const id = resolveAccountId(args.accountId)
+        const ids = resolveAccountIds(args.accountId, args.accountIds)
         const groupBy = args.groupBy as ReportGroupBy | undefined
         const result = await generateReport(
           {
-            accountId: id,
+            accountId: ids[0],
+            accountIds: ids,
             kind: args.kind as ReportKind,
             date: args.date,
             from: args.from,
@@ -501,7 +517,7 @@ export function registerTools(ctx: Context): void {
     defineTool({
       name: 'update_journal_settings',
       description:
-        '更新本地同步/导出/热力图 UI 端口与报告设置（过滤、默认 groupBy）。',
+        '更新本地同步/导出/热力图 UI 端口与报告设置（过滤、作者别名白名单、默认 groupBy）。',
       parameters: {
         exportsPath: { type: 'string' },
         syncIntervalMinutes: { type: 'number' },
@@ -520,6 +536,11 @@ export function registerTools(ctx: Context): void {
           type: 'array',
           items: { type: 'string' },
           description: '作者名/邮箱子串黑名单；默认空'
+        },
+        reportAuthorAliases: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '作者别名白名单（名/邮箱子串）；非空时报告只保留匹配作者'
         },
         reportGroupBy: {
           type: 'string',

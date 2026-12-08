@@ -127,11 +127,11 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 | `upsert_account` / `remove_account` | 创建、更新、删除；`mode=local` 时填 `localRoots`，无需 token |
 | `sync_commits` | 增量同步（remote API 或 local `git log`） |
 | `list_repos` | 仓库列表；`refresh` 时 remote 拉 API / local 重扫 |
-| `query_commits` | 按日期 / 仓库 / 关键词查本地提交（含增删行汇总字段，旧数据可缺） |
-| `get_period_report` | 日 / 周 / 月 / 自定义区间 Markdown（默认排除 merge、按仓库分组；可选 `groupBy=ticket`；周/月含出勤对照；页头/条目含 `+/−` 汇总；可落盘） |
+| `query_commits` | 按日期 / 仓库 / 关键词查本地提交（含增删行汇总字段，旧数据可缺）；可传 `accountIds` 多账号合并（按 sha 去重） |
+| `get_period_report` | 日 / 周 / 月 / 自定义区间 Markdown（默认排除 merge、按仓库分组；可选 `groupBy=ticket`；周/月含出勤对照；页头/条目含 `+/−` 汇总；可落盘；可传 `accountIds` 合成多账号） |
 | `get_activity_heatmap` | 热力统计；传 `date` 可取单日明细 |
 | `get_achievements` | 成就列表（进度、档位、解锁时间） |
-| `update_journal_settings` | 同步间隔、回溯、导出目录、报告过滤与默认 `reportGroupBy` 等 |
+| `update_journal_settings` | 同步间隔、回溯、导出目录、报告过滤 / `reportAuthorAliases` 与默认 `reportGroupBy` 等 |
 
 ## 可直接对 Agent 说的提示词
 
@@ -148,7 +148,7 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 ```
 
 ```text
-查本周我在各仓库的提交，按仓库分组总结做了什么（query_commits + 必要时 get_period_report kind=week）。输出保留具体改动点与影响范围。
+查本周我在各仓库的提交，按仓库分组总结做了什么（query_commits + 必要时 get_period_report kind=week；多账号先 list_accounts 再传 accountIds）。输出保留具体改动点与影响范围。
 ```
 
 建议流程：`list_accounts` →（缺数据则）`sync_commits` → `query_commits` / `get_period_report` / `get_activity_heatmap`。
@@ -157,7 +157,8 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 
 **通用底座（默认）**
 
-- **过滤**：默认排除 merge；可用设置 `reportExcludeTypes` / `reportExcludeAuthors`（默认空），或单次传 `excludeMerge`
+- **过滤**：默认排除 merge；可用设置 `reportExcludeTypes` / `reportExcludeAuthors`（默认空），或单次传 `excludeMerge`；`reportAuthorAliases` 非空时作作者白名单（先白名单再黑名单）
+- **多账号**：`accountIds` 合成一份报告（按 sha 去重；落盘目录 `_merged`）
 - **分组**：`groupBy=repo`（默认）| `day` | `flat`
 - **出勤对照**：仅周/月；按法定工作日对照本地缓存是否有提交（文案为「本地缓存无提交」）；`includeAttendance=false` 可关
 
@@ -190,10 +191,7 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 - [x] 提交成就（20 徽章 · 铜银金 / x2x3x4；活跃页弹窗；规则见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)）
 - [x] 提交变更对比（按需拉取 · 并排/内联 · 目录树文件列表；提交页 / 活跃日入口）
 - [x] 多分支同步（关注仓可多选分支；按分支增量；sha 去重）
-- [ ] 作者别名 / 多账号合成一份报告
-- [ ] 侧栏报告页（预览 / 勾选纳入 / 导出）
-- [ ] MR/PR 作为周报叙述单位
-- [ ] 活跃页周期对比（本周 vs 上周）
+- [x] 作者别名 / 多账号合成一份报告（`accountIds` + `reportAuthorAliases`；无需重拉缓存）
 
 ## License
 

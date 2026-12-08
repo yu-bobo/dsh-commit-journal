@@ -123,6 +123,8 @@ export type ReportGroupBy = 'repo' | 'day' | 'flat' | 'ticket'
 
 export interface ReportRequest {
   accountId: string
+  // 多账号合成；有值时覆盖单账号查询范围（accountId 仍作兼容主键）
+  accountIds?: string[]
   kind: ReportKind
   date?: string
   from?: string
@@ -191,6 +193,8 @@ export interface AppSettings {
   reportExcludeTypes?: string[]
   // 作者名/邮箱子串黑名单；默认空
   reportExcludeAuthors?: string[]
+  // 作者别名白名单（名/邮箱子串）；非空时只保留匹配作者；默认空=不过滤
+  reportAuthorAliases?: string[]
   // 报告默认分组；缺省 repo。ticket 为可选增强
   reportGroupBy?: ReportGroupBy
 }
