@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.2
+
+- Compat: `engines.dsh` is now `>=0.2.0-0` (no upper bound)
+
 ## 0.9.1
 
 - Reports / Agent: `query_commits` and `get_period_report` accept `accountIds` (merge caches, dedupe by sha; multi-account exports go to `_merged/`)
