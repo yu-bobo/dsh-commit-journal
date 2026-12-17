@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.3
+
+- Growth: clearer one-liner + keywords（日报/周报/heatmap）; bilingual README
+- Panel: empty-state onboarding（本地扫描 → 同步 → 复制日报提示词）
+- Release: `scripts/release.ps1` + GitHub Actions tag release with `dsh-commit-journal.tgz`
+- Docs: content drafts, growth metrics checklist, awesome-dsh-plugin entry notes
+
 ## 0.9.2
 
 - Compat: `engines.dsh` is now `>=0.2.0-0` (no upper bound)

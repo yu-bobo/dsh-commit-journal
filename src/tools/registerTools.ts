@@ -355,7 +355,7 @@ export function registerTools(ctx: Context): void {
     defineTool({
       name: 'get_period_report',
       description:
-        '按日/周/月/自定义区间生成报告 Markdown 材料。默认按仓库分组、排除 merge；周/月含法定工作日出勤对照。groupBy=ticket 时按工单归组（无工单仍按仓库）。多账号周报先 list_accounts，再传 accountIds。',
+        '生成日报/周报/月报（daily/weekly/monthly work report、standup 材料）Markdown。默认按仓库分组、排除 merge；周/月含法定工作日出勤对照。groupBy=ticket 时按工单归组（无工单仍按仓库）。多账号周报先 list_accounts，再传 accountIds。',
       parameters: {
         accountId: { type: 'string' },
         accountIds: {
