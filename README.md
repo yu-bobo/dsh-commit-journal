@@ -1,6 +1,37 @@
 # dsh-commit-journal
 
-DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / GitLab / GitHub）或 **本地扫描**（本机 git 根目录），浏览时间线与活跃热力图，**点开单次提交看变更对比**，解锁提交成就，并交给 Agent 写日/周/月报材料。
+[English](README.en.md)
+
+从 **Codeup / GitLab / GitHub** 或 **本机 git 根目录**同步提交，交给 Agent **一键写日 / 周 / 月报**；附活跃热力图、按需 diff、提交成就。
+
+[![npm](https://img.shields.io/npm/v/dsh-commit-journal.svg)](https://www.npmjs.com/package/dsh-commit-journal)
+[![npm downloads](https://img.shields.io/npm/dm/dsh-commit-journal.svg)](https://www.npmjs.com/package/dsh-commit-journal)
+[![license](https://img.shields.io/npm/l/dsh-commit-journal.svg)](LICENSE)
+
+**关键词**：日报 · 周报 · 月报 · standup · git heatmap · Codeup / 云效 · GitLab · GitHub
+
+## 安装
+
+```sh
+dsh plugin --profile web add dsh-commit-journal
+```
+
+重启 DSH 后，侧栏打开「提交日志」。
+
+也可：`dsh plugin --profile web add github:yu-bobo/dsh-commit-journal`  
+本地开发：`dsh plugin --profile web add link:<本仓库路径>`
+
+## 30 秒最短路径（无需 PAT）
+
+1. 侧栏「提交日志」→ **账号** → **新建** → 模式选 **本地扫描**，填扫描根目录（每行一个绝对路径）
+2. **仓库** → **重新扫描** → 勾选关注与分支 → **同步关注（本地）**
+3. 对 Agent 说：
+
+```text
+先 list_accounts，用当前账号 sync_commits，再给我昨天的工作日报（get_period_report kind=day）。按提交正文里的功能点与影响范围改写，不要只列 commit 标题。
+```
+
+有远程仓再配 Codeup / GitLab / GitHub PAT；本地模式适合「本机多根目录批量索引」。
 
 | 能力 | 说明 |
 |------|------|
@@ -8,13 +39,9 @@ DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / Gi
 | 多账号 | 本机加密存放 PAT（仅 remote）；local 只存根路径 |
 | 增量同步 | 按关注仓库 / **多分支** / 作者过滤；定时任务两种模式共用 |
 | 面板 | 账号 · 仓库 · 提交 · 活跃 · 日志 · 设置 |
-| 提交对比 | 提交列表 / 活跃日卡片按需拉取 diff（并排或内联）；目录树文件列表；不落本地库 |
-| 成就 | 20 枚提交徽章（铜/银/金 → UI x2/x3/x4）；「活跃」页入口弹窗；规则见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md) |
-| Provider | **remote：Codeup / GitLab（含自建） / GitHub（含 GHE）**；**local：本机 git** |
-
-侧栏打开「提交日志」即可使用。
-
-**定位**：适合「未 clone / 不想逐仓告知路径」的跨仓提交材料，或「本机多根目录批量索引」。
+| 提交对比 | 按需拉取 diff（并排或内联）；目录树文件列表；不落本地库 |
+| 成就 | 20 枚提交徽章；规则见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md) |
+| Provider | **Codeup / GitLab（含自建） / GitHub（含 GHE） / 本机 git** |
 
 ![账号面板](assets/screenshot-accounts.png)
 
@@ -23,28 +50,6 @@ DeepSeek Harness (`dsh`) 插件：按账号选择 **远程拉取**（Codeup / Gi
 ![成就弹窗](assets/screenshot-achievements.png)
 
 ![提交变更对比](assets/screenshot-diff.png)
-
-## 安装
-
-推荐（npm）：
-
-```sh
-dsh plugin --profile web add dsh-commit-journal
-```
-
-或从 GitHub / Release tarball：
-
-```sh
-dsh plugin --profile web add github:yu-bobo/dsh-commit-journal
-```
-
-本地开发：
-
-```sh
-dsh plugin --profile web add link:<本仓库路径>
-```
-
-重启 DSH 后生效。
 
 ## 使用
 
@@ -79,7 +84,7 @@ dsh plugin --profile web add link:<本仓库路径>
 
 - **提交 / 活跃 / 日志** 读本地缓存；**设置** 调整同步间隔与回溯天数（对 remote API 与 local 重扫均生效）
 - **提交对比**：在「提交」点标题或「变更」列，或在「活跃」日明细点对比图标；按需向 local / GitHub / GitLab / Codeup 拉取，不写入本地库
-- **成就**：同步后自动评估；在「活跃」左上角入口打开徽章墙（规则与阈值见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)）
+- **成就**：同步后自动评估；在「活跃」左上角入口打开徽章墙（规则与图标见 [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)）
 
 ### 云效 PAT 权限（仅 Codeup）
 
@@ -166,6 +171,8 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 
 - **`groupBy=ticket`**：按提交说明中的工单号归并（`[ABC-123]` / `#123` / `ABC-123`）；无工单仍按仓库列出。也可用设置 `reportGroupBy=ticket` 作为默认。
 
+发版与内容素材见 [docs/GROWTH.md](docs/GROWTH.md)、[docs/content/](docs/content/)。
+
 ## 数据目录
 
 ```text
@@ -196,6 +203,7 @@ feat(smart-patrol): H5 今日任务对接分页并触底无限加载
 - [x] 提交变更对比（按需拉取 · 并排/内联 · 目录树文件列表；提交页 / 活跃日入口）
 - [x] 多分支同步（关注仓可多选分支；按分支增量；sha 去重）
 - [x] 作者别名 / 多账号合成一份报告（`accountIds` + `reportAuthorAliases`；无需重拉缓存）
+- [x] 空状态引导（本地扫描 → 同步 → 复制日报提示词）
 
 ## License
 
