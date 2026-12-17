@@ -153,6 +153,16 @@ window.__ModuleLoader__.load({
         logs: 'Logs',
         settings: 'Settings',
         emptyAccount: 'Add an account first.',
+        onboardTitle: 'Get a daily report in 3 steps',
+        onboardStep1: 'Create a Local scan account (no PAT) and add git roots.',
+        onboardStep2: 'Repos → Rescan → watch repos/branches → Sync watched (local).',
+        onboardStep3: 'Ask the Agent for yesterday’s report (prompt below).',
+        onboardCta: 'New local account',
+        onboardPromptLabel: 'Copy Agent prompt',
+        onboardPrompt:
+          'Run list_accounts, sync_commits on the active account, then give me yesterday’s daily report (get_period_report kind=day). Rewrite from commit bodies (what changed / impact) — do not only list titles.',
+        copyOk: 'Copied',
+        copyFail: 'Copy failed',
         newAccount: 'New account',
         save: 'Save',
         cancel: 'Cancel',
@@ -363,6 +373,16 @@ window.__ModuleLoader__.load({
         logs: '日志',
         settings: '设置',
         emptyAccount: '请先添加账号。',
+        onboardTitle: '3 步写出昨天日报',
+        onboardStep1: '新建「本地扫描」账号（无需 PAT），填写 git 根目录。',
+        onboardStep2: '仓库 → 重新扫描 → 勾选关注与分支 → 同步关注（本地）。',
+        onboardStep3: '把下方提示词发给 Agent，生成昨天日报。',
+        onboardCta: '新建本地账号',
+        onboardPromptLabel: '复制 Agent 提示词',
+        onboardPrompt:
+          '先 list_accounts，用当前账号 sync_commits，再给我昨天的工作日报（get_period_report kind=day）。按提交正文里的功能点与影响范围改写，不要只列 commit 标题。',
+        copyOk: '已复制',
+        copyFail: '复制失败',
         newAccount: '新建账号',
         save: '保存',
         cancel: '取消',
@@ -1082,6 +1102,43 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-label-secondary);
         font-size: 12px;
         line-height: 1.55;
+      }
+      .dsh-cj-onboard {
+        margin: 12px 0 16px;
+        padding: 14px 16px;
+        border: 1px solid var(--dsh-cj-border);
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 6%, transparent);
+      }
+      .dsh-cj-onboard h3 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .dsh-cj-onboard ol {
+        margin: 0 0 12px;
+        padding-left: 1.25em;
+        color: var(--dsw-alias-label-secondary);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+      .dsh-cj-onboard-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .dsh-cj-onboard-prompt {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--dsw-alias-bg-base, #fff);
+        border: 1px dashed var(--dsh-cj-border);
+        font-size: 11px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: var(--dsw-alias-label-secondary);
       }
       .dsh-cj-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; margin: 0 0 10px; }
       /* 表头固定在滚动区外；滚动条只出现在表体 */
@@ -2289,6 +2346,31 @@ window.__ModuleLoader__.load({
       )
     }
 
+    async function copyText(text) {
+      const value = String(text || '')
+      if (!value) return false
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(value)
+          return true
+        }
+      } catch { /* fall through */ }
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = value
+        ta.setAttribute('readonly', '')
+        ta.style.position = 'fixed'
+        ta.style.left = '-9999px'
+        document.body.appendChild(ta)
+        ta.select()
+        const ok = document.execCommand('copy')
+        document.body.removeChild(ta)
+        return ok
+      } catch {
+        return false
+      }
+    }
+
     function fillMsg(tpl, vars) {
       return String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''))
     }
@@ -3116,6 +3198,14 @@ window.__ModuleLoader__.load({
       const [form, setForm] = useState(emptyForm())
 
       const openNew = () => { setForm(emptyForm()); setModal('new') }
+      const openNewLocal = () => {
+        setForm({ ...emptyForm(), accountMode: 'local', provider: 'local' })
+        setModal('new')
+      }
+      const copyOnboardPrompt = async () => {
+        const ok = await copyText(t('onboardPrompt'))
+        notify(ok ? t('copyOk') : t('copyFail'), ok ? 'success' : 'error')
+      }
       const openEdit = (a) => {
         setForm({
           id: a.id,
@@ -3182,8 +3272,23 @@ window.__ModuleLoader__.load({
         finally { setBusy(false) }
       }
 
+      const onboard = !accounts.length && h('div', { className: 'dsh-cj-onboard' },
+        h('h3', null, t('onboardTitle')),
+        h('ol', null,
+          h('li', null, t('onboardStep1')),
+          h('li', null, t('onboardStep2')),
+          h('li', null, t('onboardStep3'))
+        ),
+        h('div', { className: 'dsh-cj-onboard-actions' },
+          h(Btn, { primary: true, icon: IconPlus ? h(IconPlus) : null, onClick: openNewLocal }, t('onboardCta')),
+          h(Btn, { onClick: () => { void copyOnboardPrompt() } }, t('onboardPromptLabel'))
+        ),
+        h('div', { className: 'dsh-cj-onboard-prompt' }, t('onboardPrompt'))
+      )
+
       return h('div', { className: 'dsh-cj-page-scroll' },
         h(PageHead, { desc: t('descAccounts') }),
+        onboard,
         h('div', { className: 'dsh-cj-row dsh-cj-row-end' },
           accounts.length
             ? h('div', { className: 'dsh-cj-actions' },
