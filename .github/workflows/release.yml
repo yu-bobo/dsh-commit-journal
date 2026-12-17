@@ -1,0 +1,39 @@
+# Create a GitHub Release with dsh-commit-journal.tgz when a v* tag is pushed.
+# npm publish stays manual (OTP): use scripts/release.ps1 -PublishNpm locally.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install and pack
+        run: |
+          npm ci
+          npm pack
+          VERSION=${GITHUB_REF_NAME#v}
+          cp "dsh-commit-journal-${VERSION}.tgz" dsh-commit-journal.tgz
+
+      - name: Create GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dsh-commit-journal.tgz \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --latest
