@@ -24,7 +24,9 @@ jobs:
 
       - name: Install and pack
         run: |
-          npm ci
+          # ignore-scripts：避免 prepare 在依赖未齐时抢跑；显式 build 后再 pack
+          npm ci --ignore-scripts
+          npm run build
           npm pack
           VERSION=${GITHUB_REF_NAME#v}
           cp "dsh-commit-journal-${VERSION}.tgz" dsh-commit-journal.tgz

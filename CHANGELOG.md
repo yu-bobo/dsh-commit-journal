@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI: add `unrun` devDependency so Release workflow `tsdown` build succeeds on GitHub Actions
+
 ## 0.9.3
 
 - Growth: clearer one-liner + keywords（日报/周报/heatmap）; bilingual README
