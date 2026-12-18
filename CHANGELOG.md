@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- CI: add `unrun` devDependency so Release workflow `tsdown` build succeeds on GitHub Actions
+- CI: add `unrun` devDependency; Release workflow uses Node 22（tsdown 需要 Promise.withResolvers）
 
 ## 0.9.3
 

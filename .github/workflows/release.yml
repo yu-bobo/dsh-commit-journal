@@ -19,7 +19,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # tsdown/unrun 需要 Promise.withResolvers（Node >= 22）
+          node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Install and pack
